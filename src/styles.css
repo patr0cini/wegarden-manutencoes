@@ -186,3 +186,11 @@ input.btn { font-weight: 400; }
 .mvis.feita { color: var(--grafite); }
 .mvis.falta { color: var(--aviso); }
 .mmais { border: 0; background: none; text-align: left; font-size: 12px; font-weight: 700; color: var(--verde-escuro); padding: 1px 4px; }
+
+/* ---------- avenças e lucro ---------- */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.kpis .cartao { padding: 14px 16px; }
+.kv { font-family: Jost, sans-serif; font-size: 24px; font-weight: 600; margin-top: 4px; }
+.t .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.t.tn th, .t.tn td { padding: 8px 10px; font-size: 13px; }
+.t tbody th { text-align: left; font-weight: 400; }

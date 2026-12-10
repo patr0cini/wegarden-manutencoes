@@ -10,6 +10,7 @@ import Equipas from './paginas/Equipas.jsx';
 import Registos from './paginas/Registos.jsx';
 import Acessos from './paginas/Acessos.jsx';
 import EquipaLink from './paginas/EquipaLink.jsx';
+import Lucro from './paginas/Lucro.jsx';
 
 const NOMES_PAPEL = { direcao: 'Direção', escritorio: 'Escritório', diretor_manutencoes: 'Diretor de manutenções' };
 
@@ -59,6 +60,8 @@ function Interno({ rota }) {
     ['/jardins', 'Clientes e jardins'],
     ['/equipas', 'Equipas e links'],
   ];
+  const veValores = papel === 'direcao' || papel === 'escritorio';
+  if (veValores) menu.splice(3, 0, ['/lucro', 'Avenças e lucro']);
   if (papel === 'direcao') menu.push(['/acessos', 'Acessos']);
   const ativo = (c) => (c === '/' ? rota === '/' || rota.startsWith('/planeamento') : rota.startsWith(c));
 
@@ -68,6 +71,7 @@ function Interno({ rota }) {
   else if (rota.startsWith('/equipas')) pagina = <Equipas />;
   else if (rota.startsWith('/registos')) pagina = <Registos />;
   else if (rota.startsWith('/acessos') && papel === 'direcao') pagina = <Acessos />;
+  else if (rota.startsWith('/lucro') && veValores) pagina = <Lucro />;
 
   return (
     <ReferenciasProvider>
