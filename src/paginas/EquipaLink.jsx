@@ -126,7 +126,9 @@ export default function EquipaLink({ token }) {
 function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
   const v = form.visita;
   const daEquipa = d.pessoas.filter((p) => p.equipa_id === d.equipa.id).map((p) => p.id);
-  const iniciais = v?.pessoas?.length ? v.pessoas : daEquipa;
+  const base = v?.pessoas?.length ? v.pessoas : daEquipa;
+  // o chefe que abre o link está sempre marcado por defeito
+  const iniciais = d.equipa.chefe_id && !base.includes(d.equipa.chefe_id) ? [d.equipa.chefe_id, ...base] : base;
   const agora = agoraLisboa();
   const [jid, setJid] = useState(form.jardim_id);
   const [hIni, setHIni] = useState(v ? hora(v.inicio) : '08:00');

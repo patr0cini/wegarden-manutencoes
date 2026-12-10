@@ -35,10 +35,37 @@ export default function Equipas() {
     }, `Equipa ${e.nome} apagada.`);
   }
 
+  function escolherChefe(e, valor) {
+    acao(async () => {
+      let id = valor || null;
+      let nome = null;
+      if (valor === '__novo') {
+        nome = (window.prompt(`Nome do chefe da equipa ${e.nome}`) || '').trim();
+        if (!nome) return;
+        const existe = ref.pessoas.find((p) => p.nome.toLowerCase() === nome.toLowerCase());
+        if (existe) id = existe.id;
+        else {
+          const { data, error } = await supabase.from('mnt_pessoas').insert({ nome, equipa_id: e.id }).select().single();
+          if (error) throw error;
+          id = data.id;
+        }
+      }
+      if (id) {
+        const p = ref.pessoas.find((x) => x.id === id);
+        nome = nome || p?.nome;
+        chk(await supabase.from('mnt_pessoas').update({ equipa_id: e.id, ativa: true }).eq('id', id));
+      }
+      chk(await supabase.from('mnt_equipas').update({ chefe_id: id, chefe: id ? nome : null }).eq('id', e.id));
+    }, 'Chefe de equipa guardado.');
+  }
+
   function mudarNomePessoa(p) {
     const nome = window.prompt('Nome da pessoa', p.nome);
     if (!nome || nome.trim() === p.nome) return;
-    acao(async () => chk(await supabase.from('mnt_pessoas').update({ nome: nome.trim() }).eq('id', p.id)), 'Nome alterado.');
+    acao(async () => {
+      chk(await supabase.from('mnt_pessoas').update({ nome: nome.trim() }).eq('id', p.id));
+      await supabase.from('mnt_equipas').update({ chefe: nome.trim() }).eq('chefe_id', p.id);
+    }, 'Nome alterado.');
   }
 
   function apagarPessoa(p) {
@@ -80,7 +107,12 @@ export default function Equipas() {
               </div>
               <div className="campo">
                 <label className="etq" htmlFor={'ch' + e.id}>Chefe de equipa</label>
-                <input id={'ch' + e.id} defaultValue={e.chefe || ''} onBlur={(ev) => ev.target.value !== (e.chefe || '') && acao(async () => chk(await supabase.from('mnt_equipas').update({ chefe: ev.target.value.trim() || null }).eq('id', e.id)), 'Chefe guardado.')} />
+                <select id={'ch' + e.id} value={e.chefe_id || ''} onChange={(ev) => escolherChefe(e, ev.target.value)}>
+                  <option value="">— sem chefe —</option>
+                  {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+                  <option value="__novo">+ Outra pessoa…</option>
+                </select>
+                <span className="mudo" style={{ fontSize: 13 }}>O chefe faz parte da equipa e aparece já marcado em cada registo de visita.</span>
               </div>
               <div className="campo">
                 <span className="etq">Link da equipa</span>
