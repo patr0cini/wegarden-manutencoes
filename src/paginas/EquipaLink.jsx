@@ -76,7 +76,8 @@ export default function EquipaLink({ token }) {
   return (
     <div className="tel">
       <header className="tel-topo">
-        <span className="peq">We Garden · aberto pelo link da equipa {d.equipa.nome}</span>
+        <img src="./logo-branco.svg" alt="We Garden" className="tel-logo" />
+        <span className="peq">Link da equipa {d.equipa.nome}</span>
         <h1 style={{ fontSize: 24 }}>{dia === isoDia(hoje) ? 'Jardins de hoje' : dataLonga(deLocal(dia))}</h1>
         <span className="peq">{d.equipa.chefe ? 'Chefe: ' + d.equipa.chefe : ''}</span>
       </header>

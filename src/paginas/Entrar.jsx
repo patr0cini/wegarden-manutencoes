@@ -18,7 +18,7 @@ export default function Entrar() {
   return (
     <div className="centro" style={{ background: 'var(--verde-noite)' }}>
       <div className="cartao" style={{ width: 'min(420px, 100%)', display: 'flex', flexDirection: 'column', gap: 16, padding: 28 }}>
-        <div className="sobre">We Garden</div>
+        <img src="./logo.svg" alt="We Garden" style={{ width: 210, height: 'auto', alignSelf: 'flex-start', marginBottom: 4 }} />
         <h1>Plataforma de manutenções</h1>
         <p className="mudo" style={{ margin: 0 }}>Entrada para o escritório, a direção e o diretor de manutenções, com a conta Microsoft da empresa.</p>
         <button className="btn prim grande" onClick={microsoft} disabled={a}>

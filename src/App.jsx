@@ -77,7 +77,7 @@ function Interno({ rota }) {
     <ReferenciasProvider>
       <div className="app">
         <nav className="menu" aria-label="Menu principal">
-          <div className="marca">We Garden · Manutenções</div>
+          <div className="marca"><img src="./logo-branco.svg" alt="We Garden" /><span>Manutenções</span></div>
           {menu.map(([c, t]) => (
             <a key={c} href={'#' + c} className={ativo(c) ? 'ativo' : ''} aria-current={ativo(c) ? 'page' : undefined}>{t}</a>
           ))}

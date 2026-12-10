@@ -33,7 +33,8 @@ button:disabled { opacity: .55; cursor: default; }
 /* ---------- layout escritório ---------- */
 .app { display: flex; min-height: 100vh; }
 .menu { width: 230px; flex: none; background: var(--verde-noite); color: #fff; padding: 24px 14px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; }
-.menu .marca { font-family: Jost, sans-serif; font-size: 19px; font-weight: 600; margin: 0 8px 20px; }
+.menu .marca { font-family: Jost, sans-serif; font-size: 15px; font-weight: 600; margin: 0 8px 22px; display: flex; flex-direction: column; gap: 6px; color: #C9DE8A; letter-spacing: .08em; text-transform: uppercase; }
+.menu .marca img { width: 170px; height: auto; display: block; }
 .menu a { min-height: 42px; display: flex; align-items: center; padding: 0 12px; border-radius: var(--raio); color: #E3EAD2; text-decoration: none; }
 .menu a:hover { background: rgba(255,255,255,.08); }
 .menu a.ativo { background: var(--verde); color: #1E2709; font-weight: 700; }
@@ -43,7 +44,8 @@ button:disabled { opacity: .55; cursor: default; }
 @media (max-width: 860px) {
   .app { flex-direction: column; }
   .menu { width: auto; height: auto; position: static; flex-direction: row; flex-wrap: wrap; padding: 10px; }
-  .menu .marca { width: 100%; margin: 0 6px 6px; }
+  .menu .marca { width: 100%; margin: 0 6px 6px; flex-direction: row; align-items: center; gap: 12px; }
+  .menu .marca img { width: 130px; }
   .menu .sessao { margin-top: 0; width: 100%; }
   .conteudo { padding: 18px 14px; }
 }
@@ -117,6 +119,7 @@ table.t { width: 100%; border-collapse: collapse; }
 .tel { max-width: 520px; margin: 0 auto; min-height: 100vh; background: var(--papel); display: flex; flex-direction: column; }
 .tel-topo { background: var(--verde-noite); color: #fff; padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 4px; }
 .tel-topo .peq { font-size: 13px; color: #DCE8C0; }
+.tel-logo { width: 130px; height: auto; margin-bottom: 6px; }
 .tel-corpo { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .dias { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
 .dias button { flex: none; min-width: 56px; min-height: 52px; border-radius: 12px; border: 1px solid var(--borda); background: #fff; font-size: 13px; line-height: 1.2; }
