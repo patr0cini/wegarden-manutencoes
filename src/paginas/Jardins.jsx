@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { useReferencias } from '../lib/referencias.jsx';
 import { ir } from '../lib/rota.js';
+import Clientes from './Clientes.jsx';
 
 export default function Jardins() {
   const ref = useReferencias();
   const [q, setQ] = useState('');
   const [equipa, setEquipa] = useState('');
+  const [vista, setVista] = useState('jardins');
   const norm = (s) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const lista = ref.jardins
     .filter((j) => j.ativo)
@@ -15,7 +17,15 @@ export default function Jardins() {
   return (
     <>
       <div className="topo">
-        <div><div className="sobre">{ref.jardins.filter((j) => j.ativo).length} jardins</div><h1>Clientes e jardins</h1></div>
+        <div><div className="sobre">{ref.jardins.filter((j) => j.ativo).length} jardins · {ref.clientes.length} clientes</div><h1>Clientes e jardins</h1></div>
+        <div className="segmentos" role="tablist" aria-label="Vista">
+          <button role="tab" aria-selected={vista === 'jardins'} className={vista === 'jardins' ? 'on' : ''} onClick={() => setVista('jardins')}>Jardins</button>
+          <button role="tab" aria-selected={vista === 'clientes'} className={vista === 'clientes' ? 'on' : ''} onClick={() => setVista('clientes')}>Clientes</button>
+        </div>
+      </div>
+      {vista === 'clientes' ? <Clientes /> : <>
+      <div className="topo">
+        <div />
         <div className="acoes">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Procurar jardim ou cliente…" aria-label="Procurar" style={{ minHeight: 44, padding: '0 12px', border: '1px solid var(--borda)', borderRadius: 10, minWidth: 260 }} />
           <select value={equipa} onChange={(e) => setEquipa(e.target.value)} aria-label="Equipa" style={{ minHeight: 44, padding: '0 10px', border: '1px solid var(--borda)', borderRadius: 10 }}>
@@ -44,6 +54,7 @@ export default function Jardins() {
         </table>
         {!lista.length && <p className="mudo" style={{ padding: 16 }}>Nenhum jardim encontrado.</p>}
       </div>
+      </>}
     </>
   );
 }

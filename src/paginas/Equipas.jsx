@@ -15,6 +15,42 @@ export default function Equipas() {
     try { await f(); await ref.recarregar(); if (ok) setMsg({ ok }); } catch (e) { setMsg({ erro: mensagemErro(e) }); }
   }
   const chk = ({ error }) => { if (error) throw error; };
+  const [novaEquipa, setNovaEquipa] = useState('');
+
+  async function usada(tabela, campo, id) {
+    const { count, error } = await supabase.from(tabela).select('id', { count: 'exact', head: true }).eq(campo, id);
+    if (error) throw error;
+    return count > 0;
+  }
+
+  function apagarEquipa(e) {
+    if (!window.confirm(`Apagar a equipa ${e.nome}?\n\nAs visitas planeadas desta equipa ficam "Sem equipa" e o link deixa de funcionar.`)) return;
+    acao(async () => {
+      if (await usada('mnt_registos', 'equipa_id', e.id)) {
+        chk(await supabase.from('mnt_equipas').update({ ativa: false, link_ativo: false }).eq('id', e.id));
+        throw new Error(`A equipa ${e.nome} já tem visitas registadas, por isso não foi apagada: ficou desativada (sai do planeamento e o link deixa de funcionar). Pode ser reativada.`);
+      }
+      await supabase.from('mnt_pessoas').update({ equipa_id: null }).eq('equipa_id', e.id);
+      chk(await supabase.from('mnt_equipas').delete().eq('id', e.id));
+    }, `Equipa ${e.nome} apagada.`);
+  }
+
+  function mudarNomePessoa(p) {
+    const nome = window.prompt('Nome da pessoa', p.nome);
+    if (!nome || nome.trim() === p.nome) return;
+    acao(async () => chk(await supabase.from('mnt_pessoas').update({ nome: nome.trim() }).eq('id', p.id)), 'Nome alterado.');
+  }
+
+  function apagarPessoa(p) {
+    if (!window.confirm(`Apagar ${p.nome}?`)) return;
+    acao(async () => {
+      if (await usada('mnt_registo_pessoas', 'pessoa_id', p.id)) {
+        chk(await supabase.from('mnt_pessoas').update({ ativa: false }).eq('id', p.id));
+        return;
+      }
+      chk(await supabase.from('mnt_pessoas').delete().eq('id', p.id));
+    }, `${p.nome} retirado da lista. Se já tinha horas registadas, essas horas mantêm-se no histórico.`);
+  }
 
   async function copiar(e) {
     try { await navigator.clipboard.writeText(link(e)); setMsg({ ok: `Link da equipa ${e.nome} copiado.` }); } catch { setMsg({ erro: 'Não foi possível copiar. Seleciona o link e copia à mão.' }); }
@@ -36,7 +72,10 @@ export default function Equipas() {
             <section key={e.id} className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 10, opacity: e.ativa ? 1 : 0.6 }}>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 <input type="color" value={e.cor} aria-label={'Cor da equipa ' + e.nome} onChange={(ev) => acao(async () => chk(await supabase.from('mnt_equipas').update({ cor: ev.target.value }).eq('id', e.id)))} style={{ width: 32, height: 32, border: 0, padding: 0, background: 'none' }} />
-                <h2 style={{ flex: 1 }}>Equipa {e.nome}</h2>
+                <input defaultValue={e.nome} aria-label="Nome da equipa" className="nome-equipa"
+                  onBlur={(ev) => { const n = ev.target.value.trim(); if (n && n !== e.nome) acao(async () => chk(await supabase.from('mnt_equipas').update({ nome: n }).eq('id', e.id)), 'Nome da equipa alterado.'); }} />
+                {!e.ativa && <button className="btn peq" onClick={() => acao(async () => chk(await supabase.from('mnt_equipas').update({ ativa: true, link_ativo: true }).eq('id', e.id)), `Equipa ${e.nome} reativada.`)}>Reativar</button>}
+                <button className="btn peq perigo" onClick={() => apagarEquipa(e)} aria-label={'Apagar a equipa ' + e.nome}>Apagar</button>
                 {!e.link_ativo && <span className="pilula erro">link desligado</span>}
               </div>
               <div className="campo">
@@ -58,12 +97,12 @@ export default function Equipas() {
                 <div className="chips">
                   {pessoas.map((p) => (
                     <span key={p.id} className="chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      {p.nome}
+                      <button onClick={() => mudarNomePessoa(p)} title="Mudar o nome" style={{ border: 0, background: 'none', padding: 0, font: 'inherit', cursor: 'pointer', textDecoration: 'underline dotted' }}>{p.nome}</button>
                       <select aria-label={'Mudar ' + p.nome + ' de equipa'} value={p.equipa_id} onChange={(ev) => acao(async () => chk(await supabase.from('mnt_pessoas').update({ equipa_id: ev.target.value || null }).eq('id', p.id)))} style={{ border: 0, background: 'none', fontSize: 12, color: 'var(--grafite)' }}>
                         {ref.equipas.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
                         <option value="">sem equipa</option>
                       </select>
-                      <button aria-label={'Retirar ' + p.nome} onClick={() => window.confirm(`Retirar ${p.nome} da lista de pessoas ativas?`) && acao(async () => chk(await supabase.from('mnt_pessoas').update({ ativa: false }).eq('id', p.id)))} style={{ border: 0, background: 'none', color: 'var(--erro)' }}>×</button>
+                      <button aria-label={'Retirar ' + p.nome} onClick={() => apagarPessoa(p)} style={{ border: 0, background: 'none', color: 'var(--erro)' }}>×</button>
                     </span>
                   ))}
                 </div>
@@ -77,11 +116,17 @@ export default function Equipas() {
         })}
       </div>
 
+      <section className="cartao" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <h2 style={{ marginRight: 8 }}>Nova equipa</h2>
+        <input value={novaEquipa} onChange={(ev) => setNovaEquipa(ev.target.value)} placeholder="Nome (ex.: Cinzenta)" aria-label="Nome da nova equipa" style={{ minHeight: 40, padding: '0 12px', border: '1px solid var(--borda)', borderRadius: 10 }} />
+        <button className="btn peq" onClick={() => novaEquipa.trim() && acao(async () => { chk(await supabase.from('mnt_equipas').insert({ nome: novaEquipa.trim(), ordem: ref.equipas.length + 1 })); setNovaEquipa(''); }, 'Equipa criada; o link já está disponível.')}>Criar equipa</button>
+      </section>
+
       <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <h2>Viaturas</h2>
         <div className="chips">
           {ref.viaturas.filter((v) => v.ativa).map((v) => (
-            <span key={v.id} className="chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{v.nome}
+            <span key={v.id} className="chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><button onClick={() => { const n = window.prompt('Nome da viatura', v.nome); if (n && n.trim() !== v.nome) acao(async () => chk(await supabase.from('mnt_viaturas').update({ nome: n.trim() }).eq('id', v.id)), 'Viatura alterada.'); }} title="Mudar o nome" style={{ border: 0, background: 'none', padding: 0, font: 'inherit', cursor: 'pointer', textDecoration: 'underline dotted' }}>{v.nome}</button>
               <button aria-label={'Retirar ' + v.nome} onClick={() => window.confirm(`Retirar a viatura ${v.nome}?`) && acao(async () => chk(await supabase.from('mnt_viaturas').update({ ativa: false }).eq('id', v.id)))} style={{ border: 0, background: 'none', color: 'var(--erro)' }}>×</button>
             </span>
           ))}

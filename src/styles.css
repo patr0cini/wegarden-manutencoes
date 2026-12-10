@@ -194,3 +194,5 @@ input.btn { font-weight: 400; }
 .t .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .t.tn th, .t.tn td { padding: 8px 10px; font-size: 13px; }
 .t tbody th { text-align: left; font-weight: 400; }
+.nome-equipa { flex: 1; min-width: 0; font-family: Jost, sans-serif; font-size: 19px; font-weight: 600; border: 1px solid transparent; border-radius: 8px; padding: 4px 6px; background: none; }
+.nome-equipa:hover, .nome-equipa:focus { border-color: var(--borda); background: #fff; }

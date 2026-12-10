@@ -190,7 +190,10 @@ function SepAvencas() {
     if (!edit.desde) { setMsg({ erro: 'Indica a data a partir da qual vale.' }); return; }
     const ant = atual(edit.jardim.id);
     try {
-      if (ant && ant.desde === edit.desde) {
+      if (edit.linha) {
+        const { error } = await supabase.from('mnt_avencas').update({ valor_mensal: v, horas_ideais: num(edit.horas), desde: edit.desde, notas: edit.notas || null }).eq('id', edit.linha);
+        if (error) throw error;
+      } else if (ant && ant.desde === edit.desde) {
         const { error } = await supabase.from('mnt_avencas').update({ valor_mensal: v, horas_ideais: num(edit.horas), notas: edit.notas || null }).eq('id', ant.id);
         if (error) throw error;
       } else {
@@ -209,6 +212,23 @@ function SepAvencas() {
       }
       setEdit(null);
       setMsg({ ok: `Avença de ${edit.jardim.nome} guardada.` });
+      carregar();
+    } catch (e) { setMsg({ erro: mensagemErro(e) }); }
+  }
+
+  async function apagarLinha(a, jardim) {
+    if (!window.confirm(`Apagar a avença de ${eur(+a.valor_mensal)} em vigor desde ${a.desde}${a.ate ? ' até ' + a.ate : ''}?`)) return;
+    setMsg(null);
+    try {
+      const { error } = await supabase.from('mnt_avencas').delete().eq('id', a.id);
+      if (error) throw error;
+      if (!a.ate) {
+        // a anterior volta a ficar em vigor
+        const prev = avencas.filter((x) => x.jardim_id === a.jardim_id && x.id !== a.id).sort((x, y) => (x.desde < y.desde ? 1 : -1))[0];
+        if (prev && prev.ate) { const r = await supabase.from('mnt_avencas').update({ ate: null }).eq('id', prev.id); if (r.error) throw r.error; }
+      }
+      setEdit(null);
+      setMsg({ ok: `Avença de ${jardim.nome} apagada.` });
       carregar();
     } catch (e) { setMsg({ erro: mensagemErro(e) }); }
   }
@@ -255,6 +275,19 @@ function SepAvencas() {
             <div className="campo"><label className="etq" htmlFor="at">Como se calcula o custo</label>
               <select id="at" value={edit.tipo} onChange={(e) => setEdit({ ...edit, tipo: e.target.value })}><option value="horas">Horas registadas × custo por hora</option><option value="contrato">Contrato: custo de pessoal mensal</option></select></div>
             <div className="campo"><label className="etq" htmlFor="an">Notas</label><input id="an" value={edit.notas} onChange={(e) => setEdit({ ...edit, notas: e.target.value })} /></div>
+            {hist(edit.jardim.id).length > 0 && (
+              <div className="campo">
+                <span className="etq">Histórico</span>
+                {hist(edit.jardim.id).sort((x, y) => (x.desde < y.desde ? 1 : -1)).map((a) => (
+                  <div key={a.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 8px', borderRadius: 8, background: edit.linha === a.id ? 'var(--erva)' : '#F7F8F3' }}>
+                    <span style={{ flex: 1, fontSize: 14 }}>{eur(+a.valor_mensal)} · desde {a.desde}{a.ate ? ` até ${a.ate}` : ' · em vigor'}</span>
+                    <button className="btn peq" onClick={() => setEdit({ ...edit, linha: a.id, valor: String(a.valor_mensal).replace('.', ','), horas: a.horas_ideais ? String(a.horas_ideais).replace('.', ',') : '', desde: a.desde, notas: a.notas || '' })}>Editar</button>
+                    <button className="btn peq perigo" onClick={() => apagarLinha(a, edit.jardim)}>Apagar</button>
+                  </div>
+                ))}
+                <span className="mudo">{edit.linha ? 'Estás a corrigir uma linha do histórico. Guardar altera essa linha.' : 'Guardar com uma data nova cria um período novo (aumento).'}</span>
+              </div>
+            )}
             {msg?.erro && <div className="erro-caixa">{msg.erro}</div>}
             <div className="acoes" style={{ justifyContent: 'flex-end' }}>
               <button className="btn" onClick={() => { setEdit(null); setMsg(null); }}>Cancelar</button>
@@ -278,12 +311,22 @@ function SepCustos() {
   useEffect(() => { carregar(); }, [carregar]);
   if (!lista) return <p className="mudo">A carregar…</p>;
 
+  async function apagarCusto(x, e) {
+    if (!window.confirm(`Apagar o custo de ${eur(+x.valor)}/h da equipa ${e.nome}, em vigor desde ${x.desde}?`)) return;
+    const { error } = await supabase.from('mnt_custo_hora').delete().eq('id', x.id);
+    if (error) { setMsg({ erro: mensagemErro(error) }); return; }
+    setMsg({ ok: 'Custo por hora apagado.' });
+    carregar();
+  }
+
   async function guardar(e) {
     setMsg(null);
     const n = novo[e.id] || {};
     const v = num(n.valor);
     if (v == null || !n.desde) { setMsg({ erro: 'Indica o valor e a data.' }); return; }
-    const { error } = await supabase.from('mnt_custo_hora').upsert({ equipa_id: e.id, valor: v, desde: n.desde }, { onConflict: 'equipa_id,desde' });
+    const { error } = n.linha
+      ? await supabase.from('mnt_custo_hora').update({ valor: v, desde: n.desde }).eq('id', n.linha)
+      : await supabase.from('mnt_custo_hora').upsert({ equipa_id: e.id, valor: v, desde: n.desde }, { onConflict: 'equipa_id,desde' });
     if (error) { setMsg({ erro: mensagemErro(error) }); return; }
     setNovo({ ...novo, [e.id]: {} });
     setMsg({ ok: `Custo por hora da equipa ${e.nome} guardado.` });
@@ -297,7 +340,7 @@ function SepCustos() {
       {msg?.erro && <div className="erro-caixa">{msg.erro}</div>}
       <div className="cartao" style={{ padding: 0, overflowX: 'auto' }}>
         <table className="t">
-          <thead><tr><th>Equipa</th><th className="n">Custo/hora atual</th><th>Desde</th><th>Histórico</th><th>Novo valor</th></tr></thead>
+          <thead><tr><th>Equipa</th><th className="n">Custo/hora atual</th><th>Desde</th><th>Valores (editar ou apagar)</th><th>Novo valor ou correção</th></tr></thead>
           <tbody>
             {ref.equipas.map((e) => {
               const h = lista.filter((x) => x.equipa_id === e.id);
@@ -308,12 +351,21 @@ function SepCustos() {
                   <td style={{ fontWeight: 600 }}><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: e.cor, marginRight: 6 }} />{e.nome}</td>
                   <td className="n">{a ? eur(+a.valor) : <span className="pilula aviso">{['Castanha', 'Templo'].includes(e.nome) ? 'contrato' : 'por definir'}</span>}</td>
                   <td className="mudo">{a ? a.desde : ''}</td>
-                  <td className="mudo">{h.slice(1).map((x) => `${eur(+x.valor)} desde ${x.desde}`).join(' · ')}</td>
+                  <td>
+                    {h.map((x) => (
+                      <div key={x.id} style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4 }}>
+                        <span className="mudo" style={{ fontSize: 13, minWidth: 150 }}>{eur(+x.valor)} desde {x.desde}</span>
+                        <button className="btn peq" onClick={() => setNovo({ ...novo, [e.id]: { linha: x.id, valor: String(x.valor).replace('.', ','), desde: x.desde } })}>Editar</button>
+                        <button className="btn peq perigo" onClick={() => apagarCusto(x, e)}>Apagar</button>
+                      </div>
+                    ))}
+                  </td>
                   <td>
                     <div style={{ display: 'flex', gap: 6 }}>
                       <input value={n.valor || ''} onChange={(ev) => setNovo({ ...novo, [e.id]: { ...n, valor: ev.target.value } })} placeholder="€/h" inputMode="decimal" aria-label={'Novo custo por hora da equipa ' + e.nome} style={{ width: 80, minHeight: 36, border: '1px solid var(--borda)', borderRadius: 8, padding: '0 8px' }} />
                       <input type="date" value={n.desde || ''} onChange={(ev) => setNovo({ ...novo, [e.id]: { ...n, desde: ev.target.value } })} aria-label="A partir de" style={{ minHeight: 36, border: '1px solid var(--borda)', borderRadius: 8, padding: '0 8px' }} />
-                      <button className="btn peq" onClick={() => guardar(e)}>Guardar</button>
+                      <button className="btn peq" onClick={() => guardar(e)}>{n.linha ? 'Corrigir' : 'Guardar'}</button>
+                      {n.linha && <button className="btn peq" onClick={() => setNovo({ ...novo, [e.id]: {} })}>Cancelar</button>}
                     </div>
                   </td>
                 </tr>
