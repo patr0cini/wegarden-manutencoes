@@ -2,136 +2,170 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { useReferencias } from '../lib/referencias.jsx';
 import { expandir } from '../lib/recorrencia.js';
-import { hojeLisboa, inicioSemana, somaDias, isoDia, paraLocal, hora, DIAS_CURTOS, numeroSemana, dataCurta, MESES_CURTOS, diaSemana } from '../lib/datas.js';
+import { hojeLisboa, inicioSemana, somaDias, isoDia, paraLocal, hora, deLocal, DIAS_CURTOS, DIAS_LONGOS, numeroSemana, dataCurta, MESES_CURTOS, diaSemana } from '../lib/datas.js';
 import EditorIntervencao from '../componentes/EditorIntervencao.jsx';
+
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const VISTAS = [['dia', 'Dia'], ['semana', 'Semana'], ['mes', 'Mês'], ['equipas', 'Equipas']];
+const PX_MIN = 1.1; // altura de um minuto nas vistas de horas
+const CHAVE_VISTA = 'wgm_vista';
+const CHAVE_OCULTAS = 'wgm_equipas_ocultas';
+
+function lerLocal(k, def) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch { return def; } }
+function gravarLocal(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem armazenamento */ } }
+
+// período visível para cada vista
+function periodo(vista, ref) {
+  if (vista === 'dia') return [ref, somaDias(ref, 1)];
+  if (vista === 'mes') {
+    const primeiro = deLocal(`${ref.getUTCFullYear()}-${String(ref.getUTCMonth() + 1).padStart(2, '0')}-01`);
+    const ini = inicioSemana(primeiro);
+    return [ini, somaDias(ini, 42)];
+  }
+  const ini = inicioSemana(ref);
+  return [ini, somaDias(ini, 7)];
+}
+
+// distribui visitas sobrepostas por faixas lado a lado
+function faixas(lista) {
+  const ord = [...lista].sort((a, b) => a.inicio - b.inicio || b.fim - a.fim);
+  const grupos = [];
+  let atual = [];
+  let fimGrupo = 0;
+  for (const v of ord) {
+    if (atual.length && v.inicio >= fimGrupo) { grupos.push(atual); atual = []; fimGrupo = 0; }
+    atual.push(v);
+    fimGrupo = Math.max(fimGrupo, +v.fim);
+  }
+  if (atual.length) grupos.push(atual);
+  const out = [];
+  for (const g of grupos) {
+    const fins = [];
+    for (const v of g) {
+      let f = fins.findIndex((fim) => fim <= v.inicio);
+      if (f < 0) { f = fins.length; fins.push(0); }
+      fins[f] = +v.fim;
+      out.push({ v, faixa: f });
+    }
+    const n = fins.length;
+    out.slice(out.length - g.length).forEach((x) => { x.n = n; });
+  }
+  return out;
+}
 
 export default function Planeamento() {
   const ref = useReferencias();
   const hoje = hojeLisboa();
-  const [semana, setSemana] = useState(() => inicioSemana(hoje));
+  const [vista, setVista] = useState(() => lerLocal(CHAVE_VISTA, 'semana'));
+  const [data, setData] = useState(hoje);
+  const [ocultas, setOcultas] = useState(() => new Set(lerLocal(CHAVE_OCULTAS, [])));
   const [dados, setDados] = useState(null);
   const [fimDeSemana, setFimDeSemana] = useState(false);
-  const [aberta, setAberta] = useState(null); // {ocorrencia} ou {nova: {...}}
+  const [aberta, setAberta] = useState(null);
   const [erro, setErro] = useState(null);
+
+  const [de, ate] = periodo(vista, data);
+  const chave = isoDia(de) + isoDia(ate);
 
   const carregar = useCallback(async () => {
     setErro(null);
-    const de = somaDias(semana, -21);
-    const ate = somaDias(semana, 28);
     const [it, ex, rg] = await Promise.all([
       supabase.from('mnt_intervencoes').select('*').eq('ativa', true),
-      supabase.from('mnt_excecoes').select('*').gte('data_original', isoDia(de)).lt('data_original', isoDia(ate)),
-      supabase.from('mnt_registos').select('id, jardim_id, equipa_id, intervencao_id, data_prevista, data').gte('data', isoDia(somaDias(semana, -7))).lt('data', isoDia(somaDias(semana, 14))),
+      supabase.from('mnt_excecoes').select('*').gte('data_original', isoDia(somaDias(de, -21))).lt('data_original', isoDia(somaDias(ate, 21))),
+      supabase.from('mnt_registos').select('id, jardim_id, equipa_id, intervencao_id, data_prevista, data').gte('data', isoDia(somaDias(de, -7))).lt('data', isoDia(somaDias(ate, 7))),
     ]);
     const e = [it, ex, rg].find((r) => r.error);
     if (e) { setErro(e.error.message); return; }
     setDados({ intervencoes: it.data, excecoes: ex.data, registos: rg.data });
-  }, [semana]);
+  }, [chave]);
 
   useEffect(() => { carregar(); }, [carregar]);
 
-  const visitas = useMemo(() => {
-    if (!dados) return [];
-    return expandir(dados.intervencoes, dados.excecoes, ref.feriadoSet, semana, somaDias(semana, 7));
-  }, [dados, semana, ref.feriadoSet]);
+  const todas = useMemo(() => (dados ? expandir(dados.intervencoes, dados.excecoes, ref.feriadoSet, de, ate) : []), [dados, chave, ref.feriadoSet]);
+  const visitas = todas.filter((v) => !ocultas.has(v.equipa_id || 'sem'));
 
-  const temFimDeSemana = visitas.some((v) => diaSemana(v.inicio) > 4);
-  const nDias = fimDeSemana || temFimDeSemana ? 7 : 5;
-  const dias = Array.from({ length: nDias }, (_, i) => somaDias(semana, i));
+  function mudarVista(v) { setVista(v); gravarLocal(CHAVE_VISTA, v); }
+  function alternarEquipa(id) {
+    const n = new Set(ocultas);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    setOcultas(n);
+    gravarLocal(CHAVE_OCULTAS, [...n]);
+  }
+  function andar(sinal) {
+    if (vista === 'dia') setData(somaDias(data, sinal));
+    else if (vista === 'mes') setData(new Date(Date.UTC(data.getUTCFullYear(), data.getUTCMonth() + sinal, 1)));
+    else setData(somaDias(data, 7 * sinal));
+  }
+  function irDia(d) { setData(d); mudarVista('dia'); }
 
   function estado(v) {
+    if (!dados) return '';
     const r = dados.registos.find((x) => (x.intervencao_id === v.intervencao_id && x.data_prevista === v.data_original) || (x.jardim_id === v.jardim_id && x.data === isoDia(v.inicio)));
     if (r) return 'feita';
     if (isoDia(v.inicio) < isoDia(hoje)) return 'falta';
     return '';
   }
 
-  const linhas = [...ref.equipas.filter((e) => e.ativa)];
-  if (visitas.some((v) => !v.equipa_id)) linhas.push({ id: null, nome: 'Sem equipa', cor: '#C9D1BC' });
+  const equipasAtivas = ref.equipas.filter((e) => e.ativa);
+  const equipaDe = (v) => ref.equipa[v.equipa_id] || { nome: 'Sem equipa', cor: '#9AA38A' };
+  const abrir = (v) => setAberta({ ocorrencia: v });
+  const nova = (d, h = '08:00', equipa_id = null) => setAberta({ nova: { inicio: isoDia(d) + 'T' + h + ':00', equipa_id } });
 
-  const fim = somaDias(semana, 4);
-  const titulo = semana.getUTCMonth() === fim.getUTCMonth()
-    ? `${semana.getUTCDate()} a ${fim.getUTCDate()} de ${MESES_CURTOS[fim.getUTCMonth()]}`
-    : `${dataCurta(semana)} a ${dataCurta(fim)}`;
+  // título do período
+  let titulo;
+  let sobre;
+  if (vista === 'dia') { titulo = `${DIAS_LONGOS[diaSemana(data)].replace(/^./, (c) => c.toUpperCase())}, ${data.getUTCDate()} de ${MESES[data.getUTCMonth()]}`; sobre = ref.feriadoNome[isoDia(data)] || `Semana ${numeroSemana(data)}`; }
+  else if (vista === 'mes') { titulo = `${MESES[data.getUTCMonth()].replace(/^./, (c) => c.toUpperCase())} de ${data.getUTCFullYear()}`; sobre = 'Mês'; }
+  else {
+    const ini = inicioSemana(data);
+    const fim = somaDias(ini, 4);
+    titulo = ini.getUTCMonth() === fim.getUTCMonth() ? `${ini.getUTCDate()} a ${fim.getUTCDate()} de ${MESES[fim.getUTCMonth()]}` : `${dataCurta(ini)} a ${dataCurta(fim)}`;
+    sobre = `Semana ${numeroSemana(ini)} · ${ini.getUTCFullYear()}`;
+  }
 
-  const contagem = visitas.length;
-  const feitas = dados ? visitas.filter((v) => estado(v) === 'feita').length : 0;
-  const faltas = dados ? visitas.filter((v) => estado(v) === 'falta').length : 0;
+  const feitas = visitas.filter((v) => estado(v) === 'feita').length;
+  const faltas = visitas.filter((v) => estado(v) === 'falta').length;
 
   return (
     <>
       <div className="topo">
         <div>
-          <div className="sobre">Semana {numeroSemana(semana)} · {semana.getUTCFullYear()}</div>
-          <h1>Planeamento de {titulo}</h1>
+          <div className="sobre">{sobre}</div>
+          <h1>{titulo}</h1>
         </div>
         <div className="acoes">
-          <button className="btn" onClick={() => setSemana(somaDias(semana, -7))} aria-label="Semana anterior">‹</button>
-          <button className="btn" onClick={() => setSemana(inicioSemana(hoje))}>Hoje</button>
-          <button className="btn" onClick={() => setSemana(somaDias(semana, 7))} aria-label="Semana seguinte">›</button>
-          <button className="btn prim" onClick={() => setAberta({ nova: { inicio: paraLocal(somaDias(hoje, 1)).slice(0, 11) + '08:00:00' } })}>+ Nova intervenção</button>
+          <div className="segmentos" role="tablist" aria-label="Vista">
+            {VISTAS.map(([k, t]) => <button key={k} role="tab" aria-selected={vista === k} className={vista === k ? 'on' : ''} onClick={() => mudarVista(k)}>{t}</button>)}
+          </div>
+          <button className="btn" onClick={() => andar(-1)} aria-label="Anterior">‹</button>
+          <button className="btn" onClick={() => setData(hoje)}>Hoje</button>
+          <button className="btn" onClick={() => andar(1)} aria-label="Seguinte">›</button>
+          <input type="date" className="btn" value={isoDia(data)} onChange={(e) => e.target.value && setData(deLocal(e.target.value))} aria-label="Ir para a data" />
+          <button className="btn prim" onClick={() => nova(vista === 'dia' ? data : somaDias(hoje, 1))}>+ Nova intervenção</button>
         </div>
       </div>
 
-      <div className="legenda">
-        <span><span className="q" style={{ background: 'var(--erva)' }} />Registada ({feitas})</span>
-        <span><span className="q" style={{ background: '#fff' }} />Planeada</span>
-        <span><span className="q" style={{ background: 'var(--aviso-bg)' }} />Passou sem registo ({faltas})</span>
-        <span>↻ repete-se</span>
-        <span>{contagem} visitas na semana</span>
-        {!temFimDeSemana && (
-          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <input type="checkbox" checked={fimDeSemana} onChange={(e) => setFimDeSemana(e.target.checked)} /> Mostrar sábado e domingo
-          </label>
-        )}
+      <div className="filtro-equipas" aria-label="Equipas visíveis">
+        {equipasAtivas.map((e) => (
+          <button key={e.id} className={'feq' + (ocultas.has(e.id) ? ' off' : '')} onClick={() => alternarEquipa(e.id)} aria-pressed={!ocultas.has(e.id)} style={{ '--cor': e.cor }}>
+            <span className="q" />{e.nome}
+          </button>
+        ))}
+        <span className="legenda" style={{ marginLeft: 'auto' }}>
+          <span>{visitas.length} visitas</span>
+          <span>✓ registadas {feitas}</span>
+          <span style={{ color: 'var(--aviso)' }}>sem registo {faltas}</span>
+        </span>
       </div>
 
       {erro && <div className="erro-caixa">{erro}</div>}
-      {!dados ? <div className="mudo">A carregar a semana…</div> : (
-        <div className="grelha">
-          <div className="grelha-in" style={{ gridTemplateColumns: `170px repeat(${nDias}, minmax(150px, 1fr))` }}>
-            <div className="gcab" style={{ borderLeft: 0 }}>Equipa</div>
-            {dias.map((d) => {
-              const iso = isoDia(d);
-              const fer = ref.feriadoNome[iso];
-              return (
-                <div key={iso} className={'gcab' + (iso === isoDia(hoje) ? ' hoje' : '')}>
-                  {DIAS_CURTOS[diaSemana(d)]} {d.getUTCDate()}{iso === isoDia(hoje) ? ' · hoje' : ''}
-                  {fer && <div className="fer">{fer}</div>}
-                </div>
-              );
-            })}
-            {linhas.map((eq) => (
-              <React.Fragment key={eq.id || 'sem'}>
-                <div className="gequipa">
-                  <span className="cor" style={{ background: eq.cor }} />
-                  <div>
-                    <div style={{ fontWeight: 700 }}>{eq.nome}</div>
-                    {eq.chefe && <div className="mudo" style={{ fontSize: 13 }}>{eq.chefe}</div>}
-                  </div>
-                </div>
-                {dias.map((d) => {
-                  const iso = isoDia(d);
-                  const doDia = visitas.filter((v) => (v.equipa_id || null) === eq.id && isoDia(v.inicio) === iso);
-                  return (
-                    <div key={iso} className={'gcel' + (iso === isoDia(hoje) ? ' hoje' : '')}>
-                      {doDia.map((v) => {
-                        const st = estado(v);
-                        const j = ref.jardim[v.jardim_id];
-                        return (
-                          <button key={v.chave} className={'visita ' + st} style={{ borderLeftColor: eq.cor }} onClick={() => setAberta({ ocorrencia: v })}>
-                            <div className="h">{hora(v.inicio)}–{hora(v.fim)} {v.repete ? '↻' : ''}{v.alterada ? ' · alterada' : ''}{v.movidaFeriado ? ' · feriado' : ''}</div>
-                            <div>{st === 'feita' ? '✓ ' : ''}{j ? j.nome : '?'}</div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
-              </React.Fragment>
-            ))}
-          </div>
-        </div>
+      {!dados ? <div className="mudo">A carregar…</div> : (
+        <>
+          {vista === 'dia' && <VistaDia data={data} visitas={visitas} equipas={equipasAtivas.filter((e) => !ocultas.has(e.id))} semEquipa={visitas.some((v) => !v.equipa_id)} ref_={ref} estado={estado} abrir={abrir} nova={nova} hoje={hoje} />}
+          {vista === 'semana' && <VistaSemana de={de} visitas={visitas} fimDeSemana={fimDeSemana} setFimDeSemana={setFimDeSemana} ref_={ref} estado={estado} abrir={abrir} nova={nova} hoje={hoje} irDia={irDia} equipaDe={equipaDe} />}
+          {vista === 'mes' && <VistaMes de={de} mes={data.getUTCMonth()} visitas={visitas} ref_={ref} estado={estado} abrir={abrir} hoje={hoje} irDia={irDia} equipaDe={equipaDe} />}
+          {vista === 'equipas' && <VistaEquipas de={inicioSemana(data)} visitas={visitas} fimDeSemana={fimDeSemana} setFimDeSemana={setFimDeSemana} equipas={equipasAtivas.filter((e) => !ocultas.has(e.id))} ref_={ref} estado={estado} abrir={abrir} hoje={hoje} irDia={irDia} />}
+        </>
       )}
 
       {aberta && (
@@ -143,6 +177,188 @@ export default function Planeamento() {
           aoFechar={(mudou) => { setAberta(null); if (mudou) carregar(); }}
         />
       )}
+    </>
+  );
+}
+
+// ---------- grelha de horas (dia e semana) ----------
+
+function limitesHoras(visitas) {
+  let h0 = 7;
+  let h1 = 19;
+  for (const v of visitas) {
+    h0 = Math.min(h0, v.inicio.getUTCHours());
+    h1 = Math.max(h1, v.fim.getUTCHours() + (v.fim.getUTCMinutes() ? 1 : 0));
+  }
+  return [h0, Math.min(24, h1)];
+}
+
+function Bloco({ v, faixa, n, h0, cor, titulo, sub, st, abrir }) {
+  const topo = ((v.inicio.getUTCHours() - h0) * 60 + v.inicio.getUTCMinutes()) * PX_MIN;
+  const alt = Math.max(22, v.duracao_min * PX_MIN - 2);
+  return (
+    <button
+      className={'bloco ' + st}
+      style={{ top: topo, height: alt, left: `calc(${(100 / n) * faixa}% + 2px)`, width: `calc(${100 / n}% - 4px)`, '--cor': cor }}
+      onClick={(e) => { e.stopPropagation(); abrir(v); }}
+      title={`${titulo} · ${hora(v.inicio)}–${hora(v.fim)}${sub ? ' · ' + sub : ''}`}
+    >
+      <span className="bh">{hora(v.inicio)}{v.repete ? ' ↻' : ''}{st === 'feita' ? ' ✓' : ''}</span>
+      <span className="bt">{titulo}</span>
+      {sub && alt > 50 && <span className="bs">{sub}</span>}
+    </button>
+  );
+}
+
+function GrelhaHoras({ colunas, h0, h1, nova }) {
+  const horas = Array.from({ length: h1 - h0 }, (_, i) => h0 + i);
+  const altura = (h1 - h0) * 60 * PX_MIN;
+  return (
+    <div className="horas-grelha">
+      <div className="horas-in" style={{ gridTemplateColumns: `56px repeat(${colunas.length}, minmax(${colunas.length > 5 ? 150 : 180}px, 1fr))` }}>
+        <div className="hcab" />
+        {colunas.map((c) => <div key={c.chave} className={'hcab' + (c.hoje ? ' hoje' : '')}>{c.cabecalho}</div>)}
+        <div className="hregua" style={{ height: altura }}>
+          {horas.map((h) => <div key={h} style={{ top: (h - h0) * 60 * PX_MIN }}>{String(h).padStart(2, '0')}:00</div>)}
+        </div>
+        {colunas.map((c) => (
+          <div key={c.chave} className={'hcol' + (c.hoje ? ' hoje' : '')} style={{ height: altura }}
+            onDoubleClick={(e) => {
+              const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+              const min = Math.round((y / PX_MIN) / 30) * 30 + h0 * 60;
+              nova(c.dia, `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`, c.equipa_id || null);
+            }}>
+            {horas.map((h) => <div key={h} className="hlinha" style={{ top: (h - h0) * 60 * PX_MIN }} />)}
+            {c.conteudo}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function VistaDia({ data, visitas, equipas, semEquipa, ref_, estado, abrir, nova, hoje }) {
+  const [h0, h1] = limitesHoras(visitas);
+  const cols = [...equipas];
+  if (semEquipa) cols.push({ id: null, nome: 'Sem equipa', cor: '#9AA38A' });
+  const ehHoje = isoDia(data) === isoDia(hoje);
+  return (
+    <>
+      {!visitas.length && <p className="mudo">Sem visitas neste dia{ref_.feriadoNome[isoDia(data)] ? ` (${ref_.feriadoNome[isoDia(data)]})` : ''}.</p>}
+      <GrelhaHoras h0={h0} h1={h1} nova={nova} colunas={cols.map((e) => ({
+        chave: e.id || 'sem', dia: data, equipa_id: e.id, hoje: ehHoje,
+        cabecalho: <><span className="cor" style={{ background: e.cor }} /> {e.nome}{e.chefe ? <small> · {e.chefe}</small> : null}</>,
+        conteudo: faixas(visitas.filter((v) => (v.equipa_id || null) === e.id)).map(({ v, faixa, n }) => (
+          <Bloco key={v.chave} v={v} faixa={faixa} n={n} h0={h0} cor={e.cor} st={estado(v)} abrir={abrir}
+            titulo={ref_.jardim[v.jardim_id]?.nome || '?'} sub={(v.pessoas || []).map((p) => ref_.pessoa[p]?.nome).filter(Boolean).join(', ')} />
+        )),
+      }))} />
+      <p className="mudo" style={{ margin: 0, fontSize: 13 }}>Duplo clique num espaço vazio para marcar uma intervenção nessa hora e equipa.</p>
+    </>
+  );
+}
+
+function VistaSemana({ de, visitas, fimDeSemana, setFimDeSemana, ref_, estado, abrir, nova, hoje, irDia, equipaDe }) {
+  const temFds = visitas.some((v) => diaSemana(v.inicio) > 4);
+  const n = fimDeSemana || temFds ? 7 : 5;
+  const dias = Array.from({ length: n }, (_, i) => somaDias(de, i));
+  const [h0, h1] = limitesHoras(visitas);
+  return (
+    <>
+      <GrelhaHoras h0={h0} h1={h1} nova={nova} colunas={dias.map((d) => {
+        const iso = isoDia(d);
+        return {
+          chave: iso, dia: d, hoje: iso === isoDia(hoje),
+          cabecalho: <button className="link-dia" onClick={() => irDia(d)}>{DIAS_CURTOS[diaSemana(d)]} {d.getUTCDate()}{ref_.feriadoNome[iso] ? <small className="fer"> · {ref_.feriadoNome[iso]}</small> : null}</button>,
+          conteudo: faixas(visitas.filter((v) => isoDia(v.inicio) === iso)).map(({ v, faixa, n: nf }) => (
+            <Bloco key={v.chave} v={v} faixa={faixa} n={nf} h0={h0} cor={equipaDe(v).cor} st={estado(v)} abrir={abrir}
+              titulo={ref_.jardim[v.jardim_id]?.nome || '?'} sub={equipaDe(v).nome} />
+          )),
+        };
+      })} />
+      {!temFds && <label className="mudo" style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}><input type="checkbox" checked={fimDeSemana} onChange={(e) => setFimDeSemana(e.target.checked)} /> Mostrar sábado e domingo</label>}
+    </>
+  );
+}
+
+function VistaMes({ de, mes, visitas, ref_, estado, abrir, hoje, irDia, equipaDe }) {
+  const MAX = 5;
+  const dias = Array.from({ length: 42 }, (_, i) => somaDias(de, i));
+  const porDia = {};
+  for (const v of visitas) (porDia[isoDia(v.inicio)] ||= []).push(v);
+  return (
+    <div className="mes">
+      {DIAS_CURTOS.map((d) => <div key={d} className="mcab">{d}</div>)}
+      {dias.map((d) => {
+        const iso = isoDia(d);
+        const lista = porDia[iso] || [];
+        const fora = d.getUTCMonth() !== mes;
+        return (
+          <div key={iso} className={'mdia' + (fora ? ' fora' : '') + (iso === isoDia(hoje) ? ' hoje' : '') + (diaSemana(d) > 4 ? ' fds' : '')}>
+            <button className="mnum" onClick={() => irDia(d)}>{d.getUTCDate()}{ref_.feriadoNome[iso] ? <small className="fer"> {ref_.feriadoNome[iso]}</small> : null}</button>
+            {lista.slice(0, MAX).map((v) => {
+              const st = estado(v);
+              return (
+                <button key={v.chave} className={'mvis ' + st} style={{ '--cor': equipaDe(v).cor }} onClick={() => abrir(v)} title={`${ref_.jardim[v.jardim_id]?.nome} · ${hora(v.inicio)}–${hora(v.fim)} · ${equipaDe(v).nome}`}>
+                  <span className="q" />{hora(v.inicio)} {ref_.jardim[v.jardim_id]?.nome}{st === 'feita' ? ' ✓' : ''}
+                </button>
+              );
+            })}
+            {lista.length > MAX && <button className="mmais" onClick={() => irDia(d)}>+{lista.length - MAX} mais</button>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function VistaEquipas({ de, visitas, fimDeSemana, setFimDeSemana, equipas, ref_, estado, abrir, hoje, irDia }) {
+  const temFds = visitas.some((v) => diaSemana(v.inicio) > 4);
+  const nDias = fimDeSemana || temFds ? 7 : 5;
+  const dias = Array.from({ length: nDias }, (_, i) => somaDias(de, i));
+  const linhas = [...equipas];
+  if (visitas.some((v) => !v.equipa_id)) linhas.push({ id: null, nome: 'Sem equipa', cor: '#9AA38A' });
+  return (
+    <>
+      <div className="grelha">
+        <div className="grelha-in" style={{ gridTemplateColumns: `170px repeat(${nDias}, minmax(150px, 1fr))` }}>
+          <div className="gcab" style={{ borderLeft: 0 }}>Equipa</div>
+          {dias.map((d) => {
+            const iso = isoDia(d);
+            return (
+              <div key={iso} className={'gcab' + (iso === isoDia(hoje) ? ' hoje' : '')}>
+                <button className="link-dia" onClick={() => irDia(d)}>{DIAS_CURTOS[diaSemana(d)]} {d.getUTCDate()}{iso === isoDia(hoje) ? ' · hoje' : ''}</button>
+                {ref_.feriadoNome[iso] && <div className="fer">{ref_.feriadoNome[iso]}</div>}
+              </div>
+            );
+          })}
+          {linhas.map((eq) => (
+            <React.Fragment key={eq.id || 'sem'}>
+              <div className="gequipa">
+                <span className="cor" style={{ background: eq.cor }} />
+                <div><div style={{ fontWeight: 700 }}>{eq.nome}</div>{eq.chefe && <div className="mudo" style={{ fontSize: 13 }}>{eq.chefe}</div>}</div>
+              </div>
+              {dias.map((d) => {
+                const iso = isoDia(d);
+                return (
+                  <div key={iso} className={'gcel' + (iso === isoDia(hoje) ? ' hoje' : '')}>
+                    {visitas.filter((v) => (v.equipa_id || null) === eq.id && isoDia(v.inicio) === iso).map((v) => {
+                      const st = estado(v);
+                      return (
+                        <button key={v.chave} className={'visita ' + st} style={{ borderLeftColor: eq.cor }} onClick={() => abrir(v)}>
+                          <div className="h">{hora(v.inicio)}–{hora(v.fim)} {v.repete ? '↻' : ''}{v.alterada ? ' · alterada' : ''}{v.movidaFeriado ? ' · feriado' : ''}</div>
+                          <div>{st === 'feita' ? '✓ ' : ''}{ref_.jardim[v.jardim_id]?.nome || '?'}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </React.Fragment>
+          ))}
+        </div>
+      </div>
+      {!temFds && <label className="mudo" style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}><input type="checkbox" checked={fimDeSemana} onChange={(e) => setFimDeSemana(e.target.checked)} /> Mostrar sábado e domingo</label>}
     </>
   );
 }
