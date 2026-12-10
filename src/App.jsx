@@ -1,0 +1,90 @@
+import React, { useEffect, useState } from 'react';
+import { supabase, mensagemErro } from './lib/supabase.js';
+import { useRota } from './lib/rota.js';
+import { ReferenciasProvider } from './lib/referencias.jsx';
+import Entrar from './paginas/Entrar.jsx';
+import Planeamento from './paginas/Planeamento.jsx';
+import Jardins from './paginas/Jardins.jsx';
+import Jardim from './paginas/Jardim.jsx';
+import Equipas from './paginas/Equipas.jsx';
+import Registos from './paginas/Registos.jsx';
+import Acessos from './paginas/Acessos.jsx';
+import EquipaLink from './paginas/EquipaLink.jsx';
+
+const NOMES_PAPEL = { direcao: 'Direção', escritorio: 'Escritório', diretor_manutencoes: 'Diretor de manutenções' };
+
+export default function App() {
+  const rota = useRota();
+  if (rota.startsWith('/e/')) return <EquipaLink token={rota.slice(3)} />;
+  return <Interno rota={rota} />;
+}
+
+function Interno({ rota }) {
+  const [sessao, setSessao] = useState(undefined);
+  const [papel, setPapel] = useState(undefined);
+  const [erro, setErro] = useState(null);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSessao(data.session));
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSessao(s));
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!sessao) { setPapel(sessao === null ? null : undefined); return; }
+    supabase.rpc('mnt_entrar').then(({ data, error }) => {
+      if (error) setErro(mensagemErro(error));
+      setPapel(data || null);
+    });
+  }, [sessao?.user?.id]);
+
+  if (sessao === undefined || (sessao && papel === undefined)) return <div className="centro mudo">A carregar…</div>;
+  if (!sessao) return <Entrar />;
+  if (!papel) {
+    return (
+      <div className="centro">
+        <div className="cartao" style={{ maxWidth: 460, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <h1>Sem acesso</h1>
+          <p className="mudo">A conta {sessao.user.email} ainda não tem acesso à plataforma. Pede à direção para te adicionar em “Acessos”.</p>
+          {erro && <div className="erro-caixa">{erro}</div>}
+          <button className="btn" onClick={() => supabase.auth.signOut()}>Sair</button>
+        </div>
+      </div>
+    );
+  }
+
+  const menu = [
+    ['/', 'Planeamento semanal'],
+    ['/registos', 'Registos das equipas'],
+    ['/jardins', 'Clientes e jardins'],
+    ['/equipas', 'Equipas e links'],
+  ];
+  if (papel === 'direcao') menu.push(['/acessos', 'Acessos']);
+  const ativo = (c) => (c === '/' ? rota === '/' || rota.startsWith('/planeamento') : rota.startsWith(c));
+
+  let pagina = <Planeamento />;
+  if (rota.startsWith('/jardins/')) pagina = <Jardim id={rota.split('/')[2]} />;
+  else if (rota.startsWith('/jardins')) pagina = <Jardins />;
+  else if (rota.startsWith('/equipas')) pagina = <Equipas />;
+  else if (rota.startsWith('/registos')) pagina = <Registos />;
+  else if (rota.startsWith('/acessos') && papel === 'direcao') pagina = <Acessos />;
+
+  return (
+    <ReferenciasProvider>
+      <div className="app">
+        <nav className="menu" aria-label="Menu principal">
+          <div className="marca">We Garden · Manutenções</div>
+          {menu.map(([c, t]) => (
+            <a key={c} href={'#' + c} className={ativo(c) ? 'ativo' : ''} aria-current={ativo(c) ? 'page' : undefined}>{t}</a>
+          ))}
+          <div className="sessao">
+            <div><strong style={{ color: '#fff' }}>{NOMES_PAPEL[papel]}</strong></div>
+            <div style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{sessao.user.email}</div>
+            <button onClick={() => supabase.auth.signOut()}>Sair</button>
+          </div>
+        </nav>
+        <main className="conteudo">{pagina}</main>
+      </div>
+    </ReferenciasProvider>
+  );
+}
