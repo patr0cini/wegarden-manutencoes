@@ -154,7 +154,7 @@ export default function Planeamento() {
         <span className="legenda" style={{ marginLeft: 'auto' }}>
           <span>{visitas.length} visitas</span>
           <span>✓ registadas {feitas}</span>
-          <span style={{ color: 'var(--aviso)' }}>sem registo {faltas}</span>
+          <span style={{ color: 'var(--aviso)' }}><span className="legenda-ponto" />passou sem registo {faltas}</span>
         </span>
       </div>
 
@@ -215,7 +215,7 @@ function GrelhaHoras({ colunas, h0, h1, nova }) {
   const altura = (h1 - h0) * 60 * PX_MIN;
   return (
     <div className="horas-grelha">
-      <div className="horas-in" style={{ gridTemplateColumns: `56px repeat(${colunas.length}, minmax(${colunas.length > 5 ? 150 : 180}px, 1fr))` }}>
+      <div className="horas-in" style={{ gridTemplateColumns: `56px repeat(${colunas.length}, minmax(${colunas.length > 6 ? 118 : colunas.length > 5 ? 150 : 180}px, 1fr))` }}>
         <div className="hcab" />
         {colunas.map((c) => <div key={c.chave} className={'hcab' + (c.hoje ? ' hoje' : '')}>{c.cabecalho}</div>)}
         <div className="hregua" style={{ height: altura }}>

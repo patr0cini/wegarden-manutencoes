@@ -149,6 +149,7 @@ input.btn { font-weight: 400; }
 
 .horas-grelha { overflow: auto; background: #fff; border: 1px solid var(--linha); border-radius: 14px; max-height: calc(100vh - 230px); }
 .horas-in { display: grid; min-width: 760px; }
+.legenda-ponto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #FFD27A; box-shadow: 0 0 0 1px rgba(0,0,0,.25); margin-right: 4px; }
 .hcab { position: sticky; top: 0; z-index: 3; padding: 10px; background: #F4F6EF; border-left: 1px solid var(--linha); border-bottom: 1px solid var(--linha); font-size: 13px; font-weight: 700; color: var(--grafite); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .hcab:first-child { border-left: 0; }
 .hcab .cor { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
@@ -166,7 +167,7 @@ input.btn { font-weight: 400; }
 .bloco .bt { font-weight: 700; }
 .bloco .bs { opacity: .9; font-size: 11px; }
 .bloco.feita { opacity: .55; }
-.bloco.falta { outline: 2px dashed #E0A030; outline-offset: -2px; }
+.bloco.falta::after { content: ''; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: #FFD27A; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
 
 .mes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); background: #fff; border: 1px solid var(--linha); border-radius: 14px; overflow: hidden; }
 .mcab { padding: 8px 10px; background: #F4F6EF; font-size: 12px; font-weight: 700; color: var(--grafite); border-left: 1px solid var(--linha); }
