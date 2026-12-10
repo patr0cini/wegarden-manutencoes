@@ -3,6 +3,7 @@ import { supabase, mensagemErro } from '../lib/supabase.js';
 import { useReferencias } from '../lib/referencias.jsx';
 import { resumoRegra, lerRegra } from '../lib/recorrencia.js';
 import { deLocal, hora, dataLonga, duracaoTexto } from '../lib/datas.js';
+import EditorRegisto from '../componentes/EditorRegisto.jsx';
 
 export default function Jardim({ id }) {
   const ref = useReferencias();
@@ -11,12 +12,14 @@ export default function Jardim({ id }) {
   const [series, setSeries] = useState([]);
   const [registos, setRegistos] = useState(null);
   const [msg, setMsg] = useState(null);
+  const [aberto, setAberto] = useState(null);
+  const [versao, setVersao] = useState(0);
 
   useEffect(() => {
     if (!j) return;
     supabase.from('mnt_intervencoes').select('*').eq('jardim_id', id).eq('ativa', true).order('inicio').then(({ data }) => setSeries(data || []));
     supabase.from('mnt_registos').select('*, mnt_registo_pessoas(*)').eq('jardim_id', id).order('data', { ascending: false }).limit(100).then(({ data }) => setRegistos(data || []));
-  }, [id]);
+  }, [id, versao]);
 
   if (!j) return <div className="mudo">Jardim não encontrado. <a href="#/jardins">Voltar à lista</a></div>;
 
@@ -99,7 +102,7 @@ export default function Jardim({ id }) {
             {registos && !registos.length && <p className="mudo" style={{ margin: 0 }}>Ainda não há visitas registadas na plataforma.</p>}
             {registos && registos.map((r) => (
               <div key={r.id} style={{ padding: 12, border: '1px solid var(--linha)', borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div style={{ fontWeight: 700 }}>{dataLonga(deLocal(r.data))} · Equipa {ref.equipa[r.equipa_id]?.nome || '—'}</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span style={{ fontWeight: 700 }}>{dataLonga(deLocal(r.data))} · Equipa {ref.equipa[r.equipa_id]?.nome || '—'}</span><button className="btn peq" onClick={() => setAberto(r)}>Editar</button></div>
                 <div className="mudo">
                   {(r.mnt_registo_pessoas || []).map((p) => `${nomePessoa(p)} ${Number(p.horas).toLocaleString('pt-PT')}h`).join(', ')}
                   {' · '}{horasTotal(r).toLocaleString('pt-PT')}h no total
@@ -112,6 +115,7 @@ export default function Jardim({ id }) {
           </section>
         </div>
       </div>
+      {aberto && <EditorRegisto registo={aberto} aoFechar={(mudou) => { setAberto(null); if (mudou) setVersao(versao + 1); }} />}
     </>
   );
 }
