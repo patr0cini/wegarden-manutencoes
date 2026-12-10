@@ -76,3 +76,9 @@ insert into public.mnt_feriados (data, nome) values
 ('2027-08-15','Assunção de Nossa Senhora'),('2027-10-05','Implantação da República'),('2027-11-01','Todos os Santos'),
 ('2027-12-01','Restauração da Independência'),('2027-12-08','Imaculada Conceição'),('2027-12-25','Natal')
 on conflict do nothing;
+
+-- Usada pelo GitHub Actions para o projeto gratuito não pausar
+create or replace function public.mnt_ping() returns int
+language sql stable security definer set search_path = public as $$ select count(*)::int from mnt_equipas $$;
+revoke all on function public.mnt_ping() from public;
+grant execute on function public.mnt_ping() to anon;

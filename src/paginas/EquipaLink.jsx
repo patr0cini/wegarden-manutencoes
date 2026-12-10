@@ -138,7 +138,6 @@ function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
   const [ajuste, setAjuste] = useState({});
   const [trab, setTrab] = useState([]);
   const [notas, setNotas] = useState('');
-  const [viatura, setViatura] = useState(v?.viatura_id || '');
   const [outro, setOutro] = useState('');
   const [a, setA] = useState(false);
   const [erro, setErro] = useState(null);
@@ -158,7 +157,7 @@ function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
     if (!sel.length && !outro.trim()) { setErro('Escolhe quem esteve no jardim.'); return; }
     const p = {
       jardim_id: jid, intervencao_id: v?.intervencao_id || '', data_prevista: v?.data_original || '', data: form.data,
-      hora_inicio: hIni, hora_fim: hFim, viatura_id: viatura, trabalhos: trab, notas: notas.trim(),
+      hora_inicio: hIni, hora_fim: hFim, viatura_id: v?.viatura_id || '', trabalhos: trab, notas: notas.trim(),
       pessoas: [...sel.map((id) => ({ pessoa_id: id, horas: horasDe(id) })), ...(outro.trim() ? [{ nome_livre: outro.trim(), horas: base }] : [])],
     };
     setA(true);
@@ -222,13 +221,6 @@ function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
         <div className="campo">
           <span className="etq">O que se fez</span>
           <div className="chips">{TRABALHOS.map((t) => <button key={t} className={'chip' + (trab.includes(t) ? ' on' : '')} onClick={() => setTrab(trab.includes(t) ? trab.filter((x) => x !== t) : [...trab, t])}>{t}</button>)}</div>
-        </div>
-        <div className="campo">
-          <label className="etq" htmlFor="rv">Viatura</label>
-          <select id="rv" value={viatura} onChange={(e) => setViatura(e.target.value)}>
-            <option value="">—</option>
-            {d.viaturas.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
-          </select>
         </div>
         <div className="campo">
           <label className="etq" htmlFor="rn">Notas (pedidos do cliente, material em falta…)</label>
