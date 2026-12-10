@@ -10,7 +10,7 @@ export default function Entrar() {
     setErro(null);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'azure',
-      options: { scopes: 'email openid profile', redirectTo: window.location.origin + '/' },
+      options: { scopes: 'email openid profile', redirectTo: window.location.origin + window.location.pathname },
     });
     if (error) { setErro(mensagemErro(error)); setA(false); }
   }

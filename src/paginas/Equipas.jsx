@@ -8,7 +8,7 @@ export default function Equipas() {
   const [novaPessoa, setNovaPessoa] = useState({});
   const [novaViatura, setNovaViatura] = useState('');
 
-  const link = (e) => `${window.location.origin}/#/e/${e.link_token}`;
+  const link = (e) => `${window.location.origin}${window.location.pathname}#/e/${e.link_token}`;
 
   async function acao(f, ok) {
     setMsg(null);

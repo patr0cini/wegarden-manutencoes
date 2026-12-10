@@ -11,7 +11,7 @@ Substitui o Teamup + Forms + Excel de manutenções.
 
 ## Técnica
 
-- React + Vite, site estático (Render). Rotas com `#`.
+- React + Vite, site estático no GitHub Pages (publicado automaticamente a cada push para `main`). Rotas com `#`.
 - Supabase (projeto `bvliapasxiamzaulnxnh`): tabelas `mnt_*` com RLS.
   Os chefes de equipa só acedem através das funções `mnt_link_dados` e `mnt_link_registar`.
 - Repetições em RFC 5545 (RRULE), as mesmas regras do Teamup. Horas guardadas em hora local de Lisboa.
