@@ -2,6 +2,8 @@
 
 Substitui o Teamup + Forms + Excel de manutenções.
 
+Endereço: https://manutencoes.wegarden.pt (CNAME no DNS da mycloud/makeitsimple para patr0cini.github.io).
+
 - **Escritório, direção e diretor de manutenções**: entram com a conta Microsoft 365.
   Planeamento semanal por equipa, intervenções com repetição (como no Teamup),
   fichas de jardim com histórico, equipas e links, registos (exportáveis para Excel).
