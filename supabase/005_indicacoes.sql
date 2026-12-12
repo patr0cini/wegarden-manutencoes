@@ -44,6 +44,10 @@ on conflict (id) do update set public = true, file_size_limit = 8388608, allowed
 drop policy if exists mnt_fotos_inserir on storage.objects;
 create policy mnt_fotos_inserir on storage.objects for insert to authenticated
   with check (bucket_id = 'indicacoes' and public.mnt_papel() is not null);
+-- apagar no storage exige também poder ler o objeto
+drop policy if exists mnt_fotos_ler on storage.objects;
+create policy mnt_fotos_ler on storage.objects for select to authenticated
+  using (bucket_id = 'indicacoes' and public.mnt_papel() is not null);
 drop policy if exists mnt_fotos_apagar on storage.objects;
 create policy mnt_fotos_apagar on storage.objects for delete to authenticated
   using (bucket_id = 'indicacoes' and public.mnt_papel() is not null);
