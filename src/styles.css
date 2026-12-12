@@ -242,3 +242,6 @@ input.btn { font-weight: 400; }
 .tarefa-tel.feita { opacity: .6; text-decoration: line-through; }
 .foto-grande { position: fixed; inset: 0; background: rgba(0,0,0,.9); z-index: 40; display: flex; align-items: center; justify-content: center; padding: 12px; border: 0; }
 .foto-grande img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.pilula.tipo-pontual { background: #E3EEF9; color: #1F4E7A; }
+.pilula.tipo-recorrente { background: #F1E6F7; color: #5B2C73; }
+.pilula.tipo-ate_feita { background: #EFF2E6; color: var(--grafite); }

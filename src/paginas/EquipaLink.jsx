@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase, mensagemErro } from '../lib/supabase.js';
 import { expandir } from '../lib/recorrencia.js';
 import { hojeLisboa, somaDias, isoDia, hora, deLocal, DIAS_CURTOS, diaSemana, dataLonga, agoraLisboa } from '../lib/datas.js';
-import { urlFoto, indicacoesDaVisita } from '../lib/indicacoes.js';
+import { urlFoto, indicacoesDaVisita, TIPOS } from '../lib/indicacoes.js';
 
 const TRABALHOS = ['Corte de relva', 'Mondas', 'Podas', 'Rega', 'Limpeza', 'Sopro de folhas', 'Fertilização', 'Tratamento', 'Plantação', 'Sebes', 'Outro'];
 const FILA = 'wgm_fila_registos';
@@ -132,7 +132,7 @@ export default function EquipaLink({ token }) {
 function CaixaIndicacao({ i, verFoto }) {
   return (
     <div className="tel-ind">
-      <span className="etq">Indicação{i.autor_nome ? ' · ' + i.autor_nome : ''}</span>
+      <span className="etq">{i.tipo === 'recorrente' ? 'Em todas as visitas' : i.tipo === 'pontual' ? 'Só neste dia' : 'Indicação'}{i.autor_nome ? ' · ' + i.autor_nome : ''}</span>
       <h4>{i.titulo}</h4>
       {i.texto && <p>{i.texto}</p>}
       {i.fotos?.length > 0 && (
@@ -253,7 +253,7 @@ function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
         )}
         {inds.map((i) => (
           <div key={i.id} className="tel-ind">
-            <span className="etq">Indicação{i.autor_nome ? ' · ' + i.autor_nome : ''}</span>
+            <span className="etq">{i.tipo === 'recorrente' ? 'Em todas as visitas' : i.tipo === 'pontual' ? 'Só neste dia' : 'Indicação'}{i.autor_nome ? ' · ' + i.autor_nome : ''}</span>
             <h4>{i.titulo}</h4>
             {i.texto && <p>{i.texto}</p>}
             {i.fotos?.length > 0 && <div className="fotos">{i.fotos.map((c) => <button key={c} onClick={() => setFoto(urlFoto(c))} style={{ padding: 0, border: 0, background: 'none' }} aria-label="Ver fotografia"><img src={urlFoto(c)} alt="" /></button>)}</div>}

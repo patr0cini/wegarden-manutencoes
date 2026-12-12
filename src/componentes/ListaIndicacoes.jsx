@@ -2,13 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { useReferencias } from '../lib/referencias.jsx';
 import { dataCurta, deLocal } from '../lib/datas.js';
-import { urlFoto, progresso } from '../lib/indicacoes.js';
+import { urlFoto, progresso, TIPOS } from '../lib/indicacoes.js';
+import { hojeLisboa, isoDia } from '../lib/datas.js';
 import EditorIndicacao from './EditorIndicacao.jsx';
 
 const FILTROS = [['aberta', 'Abertas'], ['concluida', 'Concluídas'], ['cancelada', 'Canceladas']];
 
 // indicações de um jardim (ficha do jardim e janela da visita)
-export function ListaIndicacoes({ jardimId, compacta, soAbertas }) {
+export function ListaIndicacoes({ jardimId, compacta, soAbertas, dia }) {
   const ref = useReferencias();
   const [estado, setEstado] = useState('aberta');
   const [equipa, setEquipa] = useState('');
@@ -18,7 +19,7 @@ export function ListaIndicacoes({ jardimId, compacta, soAbertas }) {
   const [versao, setVersao] = useState(0);
 
   useEffect(() => {
-    let q = supabase.from('mnt_indicacoes').select('*, mnt_indicacao_tarefas(*)').eq('estado', estado).order('criado_em', { ascending: false }).limit(200);
+    let q = supabase.from('mnt_indicacoes').select('*, mnt_indicacao_tarefas(*), mnt_indicacao_marcas(*)').eq('estado', estado).order('criado_em', { ascending: false }).limit(200);
     if (jardimId) q = q.eq('jardim_id', jardimId);
     setLista(null);
     q.then(({ data, error }) => { if (error) setErro(error.message); else setLista(data); });
@@ -56,6 +57,7 @@ export function ListaIndicacoes({ jardimId, compacta, soAbertas }) {
                 {!jardimId && <span className="ind-jardim">{eq && <span className="q" style={{ background: eq.cor }} />}{j?.nome || '?'}</span>}
                 <span className="mudo">{dataCurta(deLocal(i.criado_em.slice(0, 10)))}{i.autor_nome ? ' · ' + i.autor_nome : ''}</span>
               </div>
+              <span className={'pilula tipo-' + (i.tipo || 'ate_feita')}>{TIPOS[i.tipo || 'ate_feita'].nome}{i.tipo === 'pontual' ? ' · ' + dataCurta(deLocal(i.a_partir_de)) : ''}{i.tipo === 'recorrente' && i.ate ? ' · até ' + dataCurta(deLocal(i.ate)) : ''}</span>
               <h3>{i.titulo}</h3>
               {i.texto && <p className="ind-texto">{i.texto}</p>}
               {i.fotos?.length > 0 && (
@@ -63,15 +65,17 @@ export function ListaIndicacoes({ jardimId, compacta, soAbertas }) {
               )}
               {t.length > 0 && (
                 <ul className="ind-tarefas">
-                  {t.map((x) => <li key={x.id} className={x.feita_em ? 'on' : ''}><span className="caixa">{x.feita_em ? '✓' : ''}</span>{x.texto}{x.feita_em && <span className="mudo"> · {dataCurta(deLocal(x.feita_em.slice(0, 10)))}{ref.equipa[x.equipa_id] ? ', ' + ref.equipa[x.equipa_id].nome : ''}</span>}</li>)}
+                  {t.map((x) => i.tipo === 'recorrente'
+                    ? <li key={x.id}><span className="caixa" />{x.texto}</li>
+                    : <li key={x.id} className={x.feita_em ? 'on' : ''}><span className="caixa">{x.feita_em ? '✓' : ''}</span>{x.texto}{x.feita_em && <span className="mudo"> · {dataCurta(deLocal(x.feita_em.slice(0, 10)))}{ref.equipa[x.equipa_id] ? ', ' + ref.equipa[x.equipa_id].nome : ''}</span>}</li>)}
                 </ul>
               )}
-              <span className={'pilula' + (i.estado === 'aberta' ? '' : ' aviso')}>{progresso(i)}</span>
+              <span className={'pilula' + (i.estado === 'aberta' && progresso(i, isoDia(hojeLisboa())) !== 'Não cumprida no dia' ? '' : ' aviso')}>{progresso(i, isoDia(hojeLisboa()))}</span>
             </button>
           );
         })}
       </div>
-      {aberta && <EditorIndicacao indicacao={aberta.indicacao || null} jardimId={jardimId} aoFechar={(mudou) => { setAberta(null); if (mudou) setVersao((v) => v + 1); }} />}
+      {aberta && <EditorIndicacao indicacao={aberta.indicacao || null} jardimId={jardimId} dia={dia} aoFechar={(mudou) => { setAberta(null); if (mudou) setVersao((v) => v + 1); }} />}
     </>
   );
 }

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { supabase, mensagemErro } from '../lib/supabase.js';
 import { useReferencias } from '../lib/referencias.jsx';
 import { hojeLisboa, isoDia, dataCurta, deLocal } from '../lib/datas.js';
-import { urlFoto, enviarFoto, BALDE } from '../lib/indicacoes.js';
+import { urlFoto, enviarFoto, BALDE, TIPOS } from '../lib/indicacoes.js';
 
 const ESTADOS = { aberta: 'Aberta', concluida: 'Concluída', cancelada: 'Cancelada' };
 
@@ -11,15 +11,19 @@ const ESTADOS = { aberta: 'Aberta', concluida: 'Concluída', cancelada: 'Cancela
  * indicacao: linha de mnt_indicacoes com mnt_indicacao_tarefas, ou null para uma nova
  * jardimId: jardim já escolhido (quando se cria a partir da ficha do jardim)
  */
-export default function EditorIndicacao({ indicacao, jardimId, aoFechar }) {
+export default function EditorIndicacao({ indicacao, jardimId, dia, aoFechar }) {
   const ref = useReferencias();
   const nova = !indicacao;
-  const i = indicacao || { jardim_id: jardimId || '', titulo: '', texto: '', fotos: [], a_partir_de: isoDia(hojeLisboa()), estado: 'aberta', mnt_indicacao_tarefas: [] };
+  const i = indicacao || { jardim_id: jardimId || '', tipo: dia ? 'pontual' : 'ate_feita', titulo: '', texto: '', fotos: [], a_partir_de: dia || isoDia(hojeLisboa()), ate: null, estado: 'aberta', mnt_indicacao_tarefas: [] };
   const [jardim, setJardim] = useState(i.jardim_id ? ref.jardim[i.jardim_id]?.nome || '' : '');
   const [titulo, setTitulo] = useState(i.titulo);
   const [texto, setTexto] = useState(i.texto || '');
   const [fotos, setFotos] = useState(i.fotos || []);
   const [aPartir, setAPartir] = useState(i.a_partir_de);
+  const [tipo, setTipo] = useState(i.tipo || 'ate_feita');
+  const [ate, setAte] = useState(i.ate || '');
+  const marcas = i.mnt_indicacao_marcas || [];
+  const ultimaMarca = (tid) => marcas.filter((m) => m.tarefa_id === tid).sort((a, b) => (a.data < b.data ? 1 : -1))[0];
   const [tarefas, setTarefas] = useState(() => [...(i.mnt_indicacao_tarefas || [])].sort((a, b) => a.ordem - b.ordem).map((t) => ({ ...t })));
   const [aEnviar, setAEnviar] = useState(0);
   const [confirmar, setConfirmar] = useState(false);
@@ -78,7 +82,8 @@ export default function EditorIndicacao({ indicacao, jardimId, aoFechar }) {
     const lista = pendente ? [...tarefas, { texto: pendente }] : tarefas;
     setA(true);
     try {
-      const campos = { jardim_id: jardimEsc.id, titulo: titulo.trim(), texto: texto.trim() || null, fotos, a_partir_de: aPartir || isoDia(hojeLisboa()) };
+      if (tipo === 'recorrente' && ate && ate < aPartir) throw new Error('A data de fim tem de ser depois do início.');
+      const campos = { jardim_id: jardimEsc.id, tipo, titulo: titulo.trim(), texto: texto.trim() || null, fotos, a_partir_de: aPartir || isoDia(hojeLisboa()), ate: tipo === 'recorrente' && ate ? ate : null };
       if (estado) Object.assign(campos, { estado, concluida_em: estado === 'concluida' ? new Date().toISOString() : null });
       let id = i.id;
       if (nova) {
@@ -139,9 +144,24 @@ export default function EditorIndicacao({ indicacao, jardimId, aoFechar }) {
               <datalist id="lista-jardins-ind">{ref.jardins.filter((j) => j.ativo).map((j) => <option key={j.id} value={j.nome} />)}</datalist>
             </div>
             <div className="campo">
-              <label className="etq" htmlFor="ia">Mostrar às equipas a partir de</label>
+              <label className="etq" htmlFor="ia">{tipo === 'pontual' ? 'Dia da visita' : 'A partir de'}</label>
               <input id="ia" type="date" value={aPartir} onChange={(e) => setAPartir(e.target.value)} />
             </div>
+          </div>
+          <div className="campo">
+            <span className="etq">Quando aparece à equipa</span>
+            <div className="chips" role="radiogroup" aria-label="Quando aparece à equipa">
+              {Object.entries(TIPOS).map(([k, t]) => (
+                <button key={k} type="button" role="radio" aria-checked={tipo === k} className={'opcao' + (tipo === k ? ' on' : '')} onClick={() => setTipo(k)}>{t.nome}</button>
+              ))}
+            </div>
+            <span className="mudo">{TIPOS[tipo].ajuda}</span>
+            {tipo === 'recorrente' && (
+              <div className="campo" style={{ maxWidth: 320 }}>
+                <label className="etq" htmlFor="iat">Até (opcional)</label>
+                <input id="iat" type="date" value={ate} onChange={(e) => setAte(e.target.value)} />
+              </div>
+            )}
           </div>
           <div className="campo">
             <label className="etq" htmlFor="it">Título</label>
@@ -171,11 +191,12 @@ export default function EditorIndicacao({ indicacao, jardimId, aoFechar }) {
             <span className="etq">Checklist · a equipa marca cada tarefa quando regista a visita</span>
             {tarefas.map((t, k) => (
               <div key={t.id || 'n' + k} className="tarefa-ed">
-                <span className={'caixa' + (t.feita_em ? ' on' : '')} aria-hidden="true">{t.feita_em ? '✓' : ''}</span>
-                {t.feita_em
+                <span className={'caixa' + (t.feita_em && tipo !== 'recorrente' ? ' on' : '')} aria-hidden="true">{t.feita_em && tipo !== 'recorrente' ? '✓' : ''}</span>
+                {t.feita_em && tipo !== 'recorrente'
                   ? <span style={{ flex: 1 }}>{t.texto} <span className="mudo">· feita a {dataCurta(deLocal(t.feita_em.slice(0, 10)))}{nomeEquipa(t.equipa_id) ? ' pela Equipa ' + nomeEquipa(t.equipa_id) : ''}</span></span>
                   : <input value={t.texto} onChange={(e) => mudaTarefa(k, e.target.value)} aria-label={'Tarefa ' + (k + 1)} />}
-                {!t.feita_em && <button className="btn peq" onClick={() => sobe(k)} disabled={!k} aria-label="Subir tarefa">↑</button>}
+                {tipo === 'recorrente' && t.id && <span className="mudo" style={{ whiteSpace: 'nowrap', fontSize: 13 }}>{ultimaMarca(t.id) ? 'feita a ' + dataCurta(deLocal(ultimaMarca(t.id).data)) : 'nunca marcada'}</span>}
+                {(!t.feita_em || tipo === 'recorrente') && <button className="btn peq" onClick={() => sobe(k)} disabled={!k} aria-label="Subir tarefa">↑</button>}
                 <button className="btn peq" onClick={() => tiraTarefa(k)} aria-label="Retirar tarefa">×</button>
               </div>
             ))}
@@ -184,7 +205,9 @@ export default function EditorIndicacao({ indicacao, jardimId, aoFechar }) {
               <input ref={novaTarefa} placeholder="Nova tarefa (Enter para juntar)" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); juntaTarefa(); } }} aria-label="Nova tarefa" />
               <button className="btn peq" onClick={juntaTarefa}>+ Juntar</button>
             </div>
-            <span className="mudo">Sem checklist, a equipa só indica que a indicação foi cumprida. Com checklist, a indicação fecha sozinha quando todas as tarefas estiverem feitas.</span>
+            <span className="mudo">{tipo === 'recorrente'
+              ? 'Em cada visita a equipa marca o que fez; fica o histórico por tarefa. Sem checklist, marca só “Feito”.'
+              : 'Sem checklist, a equipa só indica que a indicação foi cumprida. Com checklist, a indicação fecha sozinha quando todas as tarefas estiverem feitas.'}</span>
           </div>
         </section>
         {erro && <div className="erro-caixa" role="alert">{erro}</div>}
@@ -195,7 +218,7 @@ export default function EditorIndicacao({ indicacao, jardimId, aoFechar }) {
             {!nova && i.estado !== 'aberta' && <button className="btn" onClick={() => guardar('aberta')} disabled={a}>Reabrir</button>}
           </div>
           <div className="acoes">
-            {!nova && i.estado === 'aberta' && <button className="btn" onClick={() => guardar('concluida')} disabled={a}>Dar como concluída</button>}
+            {!nova && i.estado === 'aberta' && <button className="btn" onClick={() => guardar('concluida')} disabled={a}>{tipo === 'recorrente' ? 'Terminar' : 'Dar como concluída'}</button>}
             <button className="btn prim" onClick={() => guardar()} disabled={a}>{a ? 'A guardar…' : nova ? 'Enviar às equipas' : 'Guardar'}</button>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { indicacoesDaVisita } from '../lib/indicacoes.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { useReferencias } from '../lib/referencias.jsx';
@@ -73,7 +74,7 @@ export default function Planeamento() {
       supabase.from('mnt_intervencoes').select('*').eq('ativa', true),
       supabase.from('mnt_excecoes').select('*').gte('data_original', isoDia(somaDias(de, -21))).lt('data_original', isoDia(somaDias(ate, 21))),
       supabase.from('mnt_registos').select('id, jardim_id, equipa_id, intervencao_id, data_prevista, data').gte('data', isoDia(somaDias(de, -7))).lt('data', isoDia(somaDias(ate, 7))),
-      supabase.from('mnt_indicacoes').select('id, jardim_id, a_partir_de, estado, titulo').eq('estado', 'aberta'),
+      supabase.from('mnt_indicacoes').select('id, jardim_id, tipo, a_partir_de, ate, estado, titulo').eq('estado', 'aberta'),
     ]);
     const e = [it, ex, rg, ind].find((r) => r.error);
     if (e) { setErro(e.error.message); return; }
@@ -88,7 +89,7 @@ export default function Planeamento() {
     // visitas com indicações por cumprir nesse jardim
     for (const v of lista) {
       const dia = isoDia(v.inicio);
-      v.ind = dados.indicacoes.filter((i) => i.jardim_id === v.jardim_id && i.a_partir_de <= dia).map((i) => i.titulo);
+      v.ind = indicacoesDaVisita(dados.indicacoes, v.jardim_id, dia).map((i) => i.titulo);
     }
     return lista;
   }, [dados, chave, ref.feriadoSet]);

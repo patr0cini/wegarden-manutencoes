@@ -269,8 +269,8 @@ export default function EditorIntervencao({ ocorrencia, intervencao, excecao, no
         {jardimEscolhido && (
           <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <h2>Indicações para {jardimEscolhido.nome}</h2>
-            <span className="mudo" style={{ marginTop: -4 }}>Aparecem à equipa em todas as visitas a este jardim até estarem cumpridas.</span>
-            <ListaIndicacoes jardimId={jardimEscolhido.id} compacta soAbertas />
+            <span className="mudo" style={{ marginTop: -4 }}>Cada indicação pode ser só para um dia, ficar até estar feita, ou repetir-se em todas as visitas.</span>
+            <ListaIndicacoes jardimId={jardimEscolhido.id} compacta soAbertas dia={ocorrencia ? isoDia(ocorrencia.inicio) : undefined} />
           </section>
         )}
 
