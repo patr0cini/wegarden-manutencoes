@@ -165,7 +165,7 @@ export default function Planeamento() {
           <span>{visitas.length} visitas</span>
           <span>✓ registadas {feitas}</span>
           <span style={{ color: 'var(--aviso)' }}><span className="legenda-ponto" />passou sem registo {faltas}</span>
-          {visitas.some((v) => v.ind?.length && estado(v) !== 'feita') && <a href="#/indicacoes">✎ com indicações {visitas.filter((v) => v.ind?.length && estado(v) !== 'feita').length}</a>}
+          {visitas.some((v) => v.ind?.length && estado(v) !== 'feita') && <span>✎ com indicações {visitas.filter((v) => v.ind?.length && estado(v) !== 'feita').length}</span>}
         </span>
       </div>
 

@@ -4,7 +4,7 @@ import { useReferencias } from '../lib/referencias.jsx';
 import { resumoRegra, lerRegra } from '../lib/recorrencia.js';
 import { deLocal, hora, dataLonga, duracaoTexto } from '../lib/datas.js';
 import EditorRegisto from '../componentes/EditorRegisto.jsx';
-import { ListaIndicacoes } from './Indicacoes.jsx';
+import { ListaIndicacoes } from '../componentes/ListaIndicacoes.jsx';
 
 export default function Jardim({ id }) {
   const ref = useReferencias();

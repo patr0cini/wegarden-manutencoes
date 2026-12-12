@@ -3,6 +3,7 @@ import { supabase, mensagemErro } from '../lib/supabase.js';
 import { useReferencias } from '../lib/referencias.jsx';
 import { lerRegra, escreverRegra, resumoRegra, proximasDatas, cortarRegra } from '../lib/recorrencia.js';
 import { deLocal, isoDia, hora, paraLocal, somaDias, somaMin, dataLonga, DIAS_CURTOS, diaSemana } from '../lib/datas.js';
+import { ListaIndicacoes } from './ListaIndicacoes.jsx';
 
 const FREQS = [['none', 'Não se repete'], ['daily', 'Diária'], ['weekly', 'Semanal'], ['monthly', 'Mensal'], ['yearly', 'Anual']];
 const UNIDADE = { daily: ['dia', 'dias'], weekly: ['semana', 'semanas'], monthly: ['mês', 'meses'], yearly: ['ano', 'anos'] };
@@ -264,6 +265,14 @@ export default function EditorIntervencao({ ocorrencia, intervencao, excecao, no
             </div>
           </section>
         </div>
+
+        {jardimEscolhido && (
+          <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <h2>Indicações para {jardimEscolhido.nome}</h2>
+            <span className="mudo" style={{ marginTop: -4 }}>Aparecem à equipa em todas as visitas a este jardim até estarem cumpridas.</span>
+            <ListaIndicacoes jardimId={jardimEscolhido.id} compacta soAbertas />
+          </section>
+        )}
 
         {erro && <div className="erro-caixa" role="alert">{erro}</div>}
         <div className="acoes" style={{ justifyContent: 'flex-end' }}>

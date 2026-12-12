@@ -3,12 +3,12 @@ import { supabase } from '../lib/supabase.js';
 import { useReferencias } from '../lib/referencias.jsx';
 import { dataCurta, deLocal } from '../lib/datas.js';
 import { urlFoto, progresso } from '../lib/indicacoes.js';
-import EditorIndicacao from '../componentes/EditorIndicacao.jsx';
+import EditorIndicacao from './EditorIndicacao.jsx';
 
 const FILTROS = [['aberta', 'Abertas'], ['concluida', 'Concluídas'], ['cancelada', 'Canceladas']];
 
-// lista de indicações; jardimId limita a um jardim (ficha do jardim)
-export function ListaIndicacoes({ jardimId, compacta }) {
+// indicações de um jardim (ficha do jardim e janela da visita)
+export function ListaIndicacoes({ jardimId, compacta, soAbertas }) {
   const ref = useReferencias();
   const [estado, setEstado] = useState('aberta');
   const [equipa, setEquipa] = useState('');
@@ -30,9 +30,9 @@ export function ListaIndicacoes({ jardimId, compacta }) {
     <>
       <div className="acoes" style={{ justifyContent: 'space-between' }}>
         <div className="acoes">
-          <div className="segmentos" role="tablist" aria-label="Estado">
+          {!soAbertas && <div className="segmentos" role="tablist" aria-label="Estado">
             {FILTROS.map(([k, t]) => <button key={k} role="tab" aria-selected={estado === k} className={estado === k ? 'on' : ''} onClick={() => setEstado(k)}>{t}</button>)}
-          </div>
+          </div>}
           {!jardimId && (
             <select value={equipa} onChange={(e) => setEquipa(e.target.value)} aria-label="Equipa habitual do jardim" className="btn">
               <option value="">Todas as equipas</option>
@@ -40,11 +40,11 @@ export function ListaIndicacoes({ jardimId, compacta }) {
             </select>
           )}
         </div>
-        <button className="btn prim" onClick={() => setAberta({ nova: true })}>+ Nova indicação</button>
+        <button className="btn prim" type="button" onClick={() => setAberta({ nova: true })}>+ Nova indicação</button>
       </div>
       {erro && <div className="erro-caixa">{erro}</div>}
       {!lista && <p className="mudo">A carregar…</p>}
-      {lista && !visiveis.length && <p className="mudo">{estado === 'aberta' ? 'Não há indicações abertas.' : 'Nada para mostrar.'}</p>}
+      {lista && !visiveis.length && <p className="mudo">{estado === 'aberta' ? 'Não há indicações por cumprir neste jardim.' : 'Nada para mostrar.'}</p>}
       <div className={compacta ? 'ind-lista compacta' : 'ind-lista'}>
         {visiveis.map((i) => {
           const j = ref.jardim[i.jardim_id];
@@ -72,23 +72,6 @@ export function ListaIndicacoes({ jardimId, compacta }) {
         })}
       </div>
       {aberta && <EditorIndicacao indicacao={aberta.indicacao || null} jardimId={jardimId} aoFechar={(mudou) => { setAberta(null); if (mudou) setVersao((v) => v + 1); }} />}
-    </>
-  );
-}
-
-export default function Indicacoes() {
-  return (
-    <>
-      <div className="topo">
-        <div>
-          <div className="sobre">Para as equipas</div>
-          <h1>Indicações</h1>
-        </div>
-      </div>
-      <p className="mudo" style={{ margin: 0, maxWidth: 760 }}>
-        O que fica escrito aqui aparece no link da equipa, nas visitas a esse jardim, até estar cumprido. A equipa marca a checklist quando regista a visita.
-      </p>
-      <ListaIndicacoes />
     </>
   );
 }
