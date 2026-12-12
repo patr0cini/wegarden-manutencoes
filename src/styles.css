@@ -199,3 +199,46 @@ input.btn { font-weight: 400; }
 .t tbody th { text-align: left; font-weight: 400; }
 .nome-equipa { flex: 1; min-width: 0; font-family: Jost, sans-serif; font-size: 19px; font-weight: 600; border: 1px solid transparent; border-radius: 8px; padding: 4px 6px; background: none; }
 .nome-equipa:hover, .nome-equipa:focus { border-color: var(--borda); background: #fff; }
+
+/* ---------- indicações ---------- */
+.fotos { display: flex; flex-wrap: wrap; gap: 10px; }
+.foto { position: relative; margin: 0; width: 132px; height: 132px; border-radius: 12px; overflow: hidden; border: 1px solid var(--linha); background: #fff; display: flex; align-items: center; justify-content: center; }
+.foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.foto .btn { position: absolute; top: 6px; right: 6px; min-height: 30px; padding: 0 9px; background: rgba(255,255,255,.92); }
+.foto.a-enviar { color: var(--grafite); font-size: 14px; }
+.foto.juntar { border: 2px dashed var(--borda); color: var(--verde-escuro); font-weight: 700; cursor: pointer; }
+.foto.juntar input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.fotos.mini img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--linha); }
+.fotos.mini { align-items: center; gap: 6px; }
+.tarefa-ed { display: flex; gap: 8px; align-items: center; }
+.tarefa-ed input { flex: 1; min-height: 40px; padding: 0 10px; border: 1px solid var(--borda); border-radius: 10px; }
+.caixa { flex: none; width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--borda); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; background: #fff; }
+.caixa.on, li.on > .caixa { background: var(--verde-escuro); border-color: var(--verde-escuro); color: #fff; }
+.ind-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.ind-lista.compacta { grid-template-columns: 1fr; }
+.ind-cartao { text-align: left; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; color: var(--texto); }
+.ind-cartao:hover { border-color: var(--verde); }
+.ind-cartao h3 { margin: 0; font-size: 18px; }
+.ind-cab { display: flex; justify-content: space-between; gap: 8px; width: 100%; font-size: 13px; }
+.ind-jardim { font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+.ind-jardim .q { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.ind-texto { margin: 0; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ind-tarefas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
+.ind-tarefas li { display: flex; gap: 8px; align-items: center; }
+.ind-tarefas li.on { color: var(--grafite); text-decoration: line-through; }
+.ind-tarefas li.on .mudo { text-decoration: none; }
+.ind-marca { font-weight: 700; }
+
+/* indicações no telemóvel */
+.tel-ind { border-left: 4px solid #E0A526; background: #FFF8E6; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.tel-ind .etq { color: #8A5A00; }
+.tel-ind h4 { margin: 0; font-size: 16px; }
+.tel-ind p { margin: 0; white-space: pre-wrap; font-size: 15px; }
+.tel-ind .fotos img { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; display: block; }
+.tel-ind .fotos { gap: 6px; }
+.tarefa-tel { display: flex; gap: 12px; align-items: center; text-align: left; min-height: 48px; padding: 8px 12px; border: 1px solid var(--borda); border-radius: 12px; background: #fff; font-size: 16px; width: 100%; }
+.tarefa-tel .caixa { width: 26px; height: 26px; }
+.tarefa-tel.on { border: 2px solid var(--verde-escuro); background: var(--erva); }
+.tarefa-tel.feita { opacity: .6; text-decoration: line-through; }
+.foto-grande { position: fixed; inset: 0; background: rgba(0,0,0,.9); z-index: 40; display: flex; align-items: center; justify-content: center; padding: 12px; border: 0; }
+.foto-grande img { max-width: 100%; max-height: 100%; object-fit: contain; }

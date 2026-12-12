@@ -4,6 +4,7 @@ import { useReferencias } from '../lib/referencias.jsx';
 import { resumoRegra, lerRegra } from '../lib/recorrencia.js';
 import { deLocal, hora, dataLonga, duracaoTexto } from '../lib/datas.js';
 import EditorRegisto from '../componentes/EditorRegisto.jsx';
+import { ListaIndicacoes } from './Indicacoes.jsx';
 
 export default function Jardim({ id }) {
   const ref = useReferencias();
@@ -95,6 +96,10 @@ export default function Jardim({ id }) {
                 </div>
               );
             })}
+          </section>
+          <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <h2>Indicações às equipas</h2>
+            <ListaIndicacoes jardimId={id} compacta />
           </section>
           <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <h2>Histórico de visitas</h2>

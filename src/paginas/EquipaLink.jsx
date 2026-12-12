@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase, mensagemErro } from '../lib/supabase.js';
 import { expandir } from '../lib/recorrencia.js';
 import { hojeLisboa, somaDias, isoDia, hora, deLocal, DIAS_CURTOS, diaSemana, dataLonga, agoraLisboa } from '../lib/datas.js';
+import { urlFoto, indicacoesDaVisita } from '../lib/indicacoes.js';
 
 const TRABALHOS = ['Corte de relva', 'Mondas', 'Podas', 'Rega', 'Limpeza', 'Sopro de folhas', 'Fertilização', 'Tratamento', 'Plantação', 'Sebes', 'Outro'];
 const FILA = 'wgm_fila_registos';
@@ -17,6 +18,7 @@ export default function EquipaLink({ token }) {
   const [form, setForm] = useState(null);
   const [aviso, setAviso] = useState(null);
   const [fila, setFila] = useState(lerFila);
+  const [foto, setFoto] = useState(null);
 
   const carregar = useCallback(async () => {
     const { data, error } = await supabase.rpc('mnt_link_dados', { p_token: token });
@@ -112,6 +114,7 @@ export default function EquipaLink({ token }) {
                 {j?.plano_url && <a href={j.plano_url} target="_blank" rel="noreferrer">Plano do jardim</a>}
                 {(v.notas || '').match(/Plano de fertilização: (\S+)/) && <a href={v.notas.match(/Plano de fertilização: (\S+)/)[1]} target="_blank" rel="noreferrer">Plano de fertilização</a>}
               </div>
+              {indicacoesDaVisita(d.indicacoes, v.jardim_id, dia).map((i) => <CaixaIndicacao key={i.id} i={i} verFoto={setFoto} />)}
               {r ? <div style={{ fontWeight: 700, color: 'var(--verde-escuro)' }}>✓ Registada</div>
                 : podeRegistar && <button className="btn prim grande" onClick={() => setForm({ visita: v, jardim_id: v.jardim_id, data: dia })}>Registar visita</button>}
             </article>
@@ -120,6 +123,26 @@ export default function EquipaLink({ token }) {
         {foraPlano.map((r) => <article key={r.id} className="jcard feita"><h3>{jardim[r.jardim_id]?.nome}</h3><div style={{ fontWeight: 700, color: 'var(--verde-escuro)' }}>✓ Registada (fora do plano)</div></article>)}
         {podeRegistar && <button className="btn grande" onClick={() => setForm({ visita: null, jardim_id: '', data: dia })}>+ Visita fora do plano</button>}
       </div>
+      {foto && <button className="foto-grande" onClick={() => setFoto(null)} aria-label="Fechar fotografia"><img src={foto} alt="Fotografia da indicação" /></button>}
+    </div>
+  );
+}
+
+// indicação do diretor, como aparece no cartão da visita
+function CaixaIndicacao({ i, verFoto }) {
+  return (
+    <div className="tel-ind">
+      <span className="etq">Indicação{i.autor_nome ? ' · ' + i.autor_nome : ''}</span>
+      <h4>{i.titulo}</h4>
+      {i.texto && <p>{i.texto}</p>}
+      {i.fotos?.length > 0 && (
+        <div className="fotos">{i.fotos.map((c) => <button key={c} onClick={() => verFoto(urlFoto(c))} style={{ padding: 0, border: 0, background: 'none' }} aria-label="Ver fotografia"><img src={urlFoto(c)} alt="" /></button>)}</div>
+      )}
+      {i.tarefas?.length > 0 && (
+        <ul className="ind-tarefas">
+          {i.tarefas.map((t) => <li key={t.id} className={t.feita_em ? 'on' : ''}><span className="caixa">{t.feita_em ? '✓' : ''}</span>{t.texto}</li>)}
+        </ul>
+      )}
     </div>
   );
 }
@@ -142,6 +165,9 @@ function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
   const [trab, setTrab] = useState([]);
   const [notas, setNotas] = useState('');
   const [outro, setOutro] = useState('');
+  const [tarefas, setTarefas] = useState([]);
+  const [cumpridas, setCumpridas] = useState([]);
+  const [foto, setFoto] = useState(null);
   const [a, setA] = useState(false);
   const [erro, setErro] = useState(null);
 
@@ -151,6 +177,8 @@ function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
   const horasDe = (id) => Math.max(0, base + (ajuste[id] || 0));
   const total = sel.reduce((s, id) => s + horasDe(id), 0) + (outro.trim() ? base : 0);
   const fmt = (n) => n.toLocaleString('pt-PT', { maximumFractionDigits: 2 });
+  const inds = jid ? indicacoesDaVisita(d.indicacoes, jid, form.data) : [];
+  const alterna = (lista, set, id) => set(lista.includes(id) ? lista.filter((x) => x !== id) : [...lista, id]);
   const lista = [...d.pessoas].sort((x, y) => (daEquipa.includes(y.id) - daEquipa.includes(x.id)) || x.nome.localeCompare(y.nome));
 
   async function enviar() {
@@ -162,6 +190,8 @@ function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
       jardim_id: jid, intervencao_id: v?.intervencao_id || '', data_prevista: v?.data_original || '', data: form.data,
       hora_inicio: hIni, hora_fim: hFim, viatura_id: v?.viatura_id || '', trabalhos: trab, notas: notas.trim(),
       pessoas: [...sel.map((id) => ({ pessoa_id: id, horas: horasDe(id) })), ...(outro.trim() ? [{ nome_livre: outro.trim(), horas: base }] : [])],
+      tarefas: tarefas.filter((t) => inds.some((i) => i.tarefas.some((x) => x.id === t))),
+      indicacoes_feitas: cumpridas.filter((c) => inds.some((i) => i.id === c)),
     };
     setA(true);
     const { error } = await supabase.rpc('mnt_link_registar', { p_token: token, p });
@@ -221,6 +251,19 @@ function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
             ))}
           </div>
         )}
+        {inds.map((i) => (
+          <div key={i.id} className="tel-ind">
+            <span className="etq">Indicação{i.autor_nome ? ' · ' + i.autor_nome : ''}</span>
+            <h4>{i.titulo}</h4>
+            {i.texto && <p>{i.texto}</p>}
+            {i.fotos?.length > 0 && <div className="fotos">{i.fotos.map((c) => <button key={c} onClick={() => setFoto(urlFoto(c))} style={{ padding: 0, border: 0, background: 'none' }} aria-label="Ver fotografia"><img src={urlFoto(c)} alt="" /></button>)}</div>}
+            {i.tarefas.length > 0
+              ? i.tarefas.map((t) => t.feita_em
+                ? <div key={t.id} className="tarefa-tel feita"><span className="caixa on">✓</span>{t.texto}</div>
+                : <button key={t.id} className={'tarefa-tel' + (tarefas.includes(t.id) ? ' on' : '')} onClick={() => alterna(tarefas, setTarefas, t.id)} aria-pressed={tarefas.includes(t.id)}><span className={'caixa' + (tarefas.includes(t.id) ? ' on' : '')}>{tarefas.includes(t.id) ? '✓' : ''}</span>{t.texto}</button>)
+              : <button className={'tarefa-tel' + (cumpridas.includes(i.id) ? ' on' : '')} onClick={() => alterna(cumpridas, setCumpridas, i.id)} aria-pressed={cumpridas.includes(i.id)}><span className={'caixa' + (cumpridas.includes(i.id) ? ' on' : '')}>{cumpridas.includes(i.id) ? '✓' : ''}</span>Feito</button>}
+          </div>
+        ))}
         <div className="campo">
           <span className="etq">O que se fez</span>
           <div className="chips">{TRABALHOS.map((t) => <button key={t} className={'chip' + (trab.includes(t) ? ' on' : '')} onClick={() => setTrab(trab.includes(t) ? trab.filter((x) => x !== t) : [...trab, t])}>{t}</button>)}</div>
@@ -231,6 +274,7 @@ function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
         </div>
         {erro && <div className="erro-caixa" role="alert">{erro}</div>}
       </div>
+      {foto && <button className="foto-grande" onClick={() => setFoto(null)} aria-label="Fechar fotografia"><img src={foto} alt="Fotografia da indicação" /></button>}
       <div className="fixo-baixo">
         <button className="btn prim grande" onClick={enviar} disabled={a}>{a ? 'A enviar…' : `Registar · ${sel.length + (outro.trim() ? 1 : 0)} pessoas · ${fmt(total)}h`}</button>
       </div>

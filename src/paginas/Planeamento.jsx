@@ -69,19 +69,29 @@ export default function Planeamento() {
 
   const carregar = useCallback(async () => {
     setErro(null);
-    const [it, ex, rg] = await Promise.all([
+    const [it, ex, rg, ind] = await Promise.all([
       supabase.from('mnt_intervencoes').select('*').eq('ativa', true),
       supabase.from('mnt_excecoes').select('*').gte('data_original', isoDia(somaDias(de, -21))).lt('data_original', isoDia(somaDias(ate, 21))),
       supabase.from('mnt_registos').select('id, jardim_id, equipa_id, intervencao_id, data_prevista, data').gte('data', isoDia(somaDias(de, -7))).lt('data', isoDia(somaDias(ate, 7))),
+      supabase.from('mnt_indicacoes').select('id, jardim_id, a_partir_de, estado, titulo').eq('estado', 'aberta'),
     ]);
-    const e = [it, ex, rg].find((r) => r.error);
+    const e = [it, ex, rg, ind].find((r) => r.error);
     if (e) { setErro(e.error.message); return; }
-    setDados({ intervencoes: it.data, excecoes: ex.data, registos: rg.data });
+    setDados({ intervencoes: it.data, excecoes: ex.data, registos: rg.data, indicacoes: ind.data });
   }, [chave]);
 
   useEffect(() => { carregar(); }, [carregar]);
 
-  const todas = useMemo(() => (dados ? expandir(dados.intervencoes, dados.excecoes, ref.feriadoSet, de, ate) : []), [dados, chave, ref.feriadoSet]);
+  const todas = useMemo(() => {
+    if (!dados) return [];
+    const lista = expandir(dados.intervencoes, dados.excecoes, ref.feriadoSet, de, ate);
+    // visitas com indicações por cumprir nesse jardim
+    for (const v of lista) {
+      const dia = isoDia(v.inicio);
+      v.ind = dados.indicacoes.filter((i) => i.jardim_id === v.jardim_id && i.a_partir_de <= dia).map((i) => i.titulo);
+    }
+    return lista;
+  }, [dados, chave, ref.feriadoSet]);
   const visitas = todas.filter((v) => !ocultas.has(v.equipa_id || 'sem'));
 
   function mudarVista(v) { setVista(v); gravarLocal(CHAVE_VISTA, v); }
@@ -155,6 +165,7 @@ export default function Planeamento() {
           <span>{visitas.length} visitas</span>
           <span>✓ registadas {feitas}</span>
           <span style={{ color: 'var(--aviso)' }}><span className="legenda-ponto" />passou sem registo {faltas}</span>
+          {visitas.some((v) => v.ind?.length && estado(v) !== 'feita') && <a href="#/indicacoes">✎ com indicações {visitas.filter((v) => v.ind?.length && estado(v) !== 'feita').length}</a>}
         </span>
       </div>
 
@@ -201,9 +212,9 @@ function Bloco({ v, faixa, n, h0, cor, titulo, sub, st, abrir }) {
       className={'bloco ' + st}
       style={{ top: topo, height: alt, left: `calc(${(100 / n) * faixa}% + 2px)`, width: `calc(${100 / n}% - 4px)`, '--cor': cor }}
       onClick={(e) => { e.stopPropagation(); abrir(v); }}
-      title={`${titulo} · ${hora(v.inicio)}–${hora(v.fim)}${sub ? ' · ' + sub : ''}`}
+      title={`${titulo} · ${hora(v.inicio)}–${hora(v.fim)}${sub ? ' · ' + sub : ''}${v.ind?.length ? ' · Indicações: ' + v.ind.join('; ') : ''}`}
     >
-      <span className="bh">{hora(v.inicio)}{v.repete ? ' ↻' : ''}{st === 'feita' ? ' ✓' : ''}</span>
+      <span className="bh">{hora(v.inicio)}{v.repete ? ' ↻' : ''}{st === 'feita' ? ' ✓' : ''}{v.ind?.length && st !== 'feita' ? <span className="ind-marca" aria-label="Tem indicações"> ✎</span> : ''}</span>
       <span className="bt">{titulo}</span>
       {sub && alt > 50 && <span className="bs">{sub}</span>}
     </button>
@@ -300,7 +311,7 @@ function VistaMes({ de, mes, visitas, ref_, estado, abrir, hoje, irDia, equipaDe
               const st = estado(v);
               return (
                 <button key={v.chave} className={'mvis ' + st} style={{ '--cor': equipaDe(v).cor }} onClick={() => abrir(v)} title={`${ref_.jardim[v.jardim_id]?.nome} · ${hora(v.inicio)}–${hora(v.fim)} · ${equipaDe(v).nome}`}>
-                  <span className="q" />{hora(v.inicio)} {ref_.jardim[v.jardim_id]?.nome}{st === 'feita' ? ' ✓' : ''}
+                  <span className="q" />{hora(v.inicio)} {ref_.jardim[v.jardim_id]?.nome}{st === 'feita' ? ' ✓' : v.ind?.length ? ' ✎' : ''}
                 </button>
               );
             })}
@@ -347,7 +358,7 @@ function VistaEquipas({ de, visitas, fimDeSemana, setFimDeSemana, equipas, ref_,
                       return (
                         <button key={v.chave} className={'visita ' + st} style={{ borderLeftColor: eq.cor }} onClick={() => abrir(v)}>
                           <div className="h">{hora(v.inicio)}–{hora(v.fim)} {v.repete ? '↻' : ''}{v.alterada ? ' · alterada' : ''}{v.movidaFeriado ? ' · feriado' : ''}</div>
-                          <div>{st === 'feita' ? '✓ ' : ''}{ref_.jardim[v.jardim_id]?.nome || '?'}</div>
+                          <div>{st === 'feita' ? '✓ ' : ''}{ref_.jardim[v.jardim_id]?.nome || '?'}{st !== 'feita' && v.ind?.length ? ' ✎' : ''}</div>
                         </button>
                       );
                     })}
