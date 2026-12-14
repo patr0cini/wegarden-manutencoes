@@ -8,12 +8,16 @@ import { TIPOS_AUSENCIA } from '../lib/ausencias.js';
 import EditorIntervencao from '../componentes/EditorIntervencao.jsx';
 
 // carrega o planeamento das próximas semanas e calcula os alertas
-export function useAlertas(semanas = 8) {
+export function useAlertas(semanas = 8, feriadosDoAno = false) {
   const ref = useReferencias();
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState(null);
   const de = hojeLisboa();
-  const ate = somaDias(de, semanas * 7);
+  const ateJanela = somaDias(de, semanas * 7);
+  // feriados: até ao fim do ano (em dezembro, até ao fim do ano seguinte)
+  const anoFer = de.getUTCFullYear() + (de.getUTCMonth() === 11 ? 1 : 0);
+  const fimFer = deLocal(`${anoFer + 1}-01-01`);
+  const ate = feriadosDoAno && fimFer > ateJanela ? fimFer : ateJanela;
   const carregar = useCallback(async () => {
     const [it, ex, tr] = await Promise.all([
       supabase.from('mnt_intervencoes').select('*').eq('ativa', true),
@@ -23,21 +27,31 @@ export function useAlertas(semanas = 8) {
     const e = [it, ex].find((r) => r.error);
     if (e) { setErro(e.error.message); return; }
     setDados({ intervencoes: it.data, excecoes: ex.data, tratados: new Set((tr.data || []).map((x) => x.chave)) });
-  }, [semanas]);
+  }, [semanas, feriadosDoAno]);
   useEffect(() => { carregar(); }, [carregar, ref.ausencias]);
 
   const alertas = useMemo(() => {
     if (!dados) return null;
-    const visitas = expandir(dados.intervencoes, dados.excecoes, ref.feriadoSet, de, ate);
-    const r = calcularAlertas({ visitas, ausencias: ref.ausencias.filter((a) => a.ate >= isoDia(de)), pessoas: ref.pessoas, equipas: ref.equipas, feriadoNome: ref.feriadoNome, tratados: dados.tratados });
+    const todas = expandir(dados.intervencoes, dados.excecoes, ref.feriadoSet, de, ate);
+    const janela = todas.filter((v) => v.inicio < ateJanela);
+    // ausências só no período escolhido; feriados até onde foi pedido
+    const r = calcularAlertas({ visitas: janela, ausencias: ref.ausencias.filter((a) => a.ate >= isoDia(de)), pessoas: ref.pessoas, equipas: ref.equipas, feriadoNome: ref.feriadoNome, tratados: dados.tratados });
+    if (ate > ateJanela) {
+      const longe = calcularAlertas({ visitas: todas.filter((v) => v.inicio >= ateJanela), ausencias: [], pessoas: ref.pessoas, equipas: ref.equipas, feriadoNome: ref.feriadoNome, tratados: dados.tratados });
+      for (const f of longe.feriados) {
+        const mesmo = r.feriados.find((x) => x.data === f.data);
+        if (mesmo) mesmo.visitas.push(...f.visitas); else r.feriados.push({ ...f, longe: true });
+      }
+      r.porTratarLonge = longe.porTratar;
+    }
     // feriados da janela, mesmo sem visitas
     const comVisitas = new Set(r.feriados.map((f) => f.data));
-    for (const f of ref.feriados) if (f.data >= isoDia(de) && f.data < isoDia(ate) && !comVisitas.has(f.data)) r.feriados.push({ data: f.data, nome: f.nome, visitas: [] });
+    for (const f of ref.feriados) if (f.data >= isoDia(de) && f.data < isoDia(ate) && !comVisitas.has(f.data)) r.feriados.push({ data: f.data, nome: f.nome, visitas: [], longe: f.data >= isoDia(ateJanela) });
     r.feriados.sort((x, y) => (x.data < y.data ? -1 : 1));
     return r;
   }, [dados, ref.ausencias, ref.pessoas, ref.feriados]);
 
-  return { alertas, dados, erro, carregar, setDados };
+  return { alertas, dados, erro, carregar, setDados, ateJanela, fimFer: ate };
 }
 
 export function ContadorAlertas() {
@@ -54,7 +68,9 @@ export default function Alertas() {
   const [verTratados, setVerTratados] = useState(false);
   const [aberta, setAberta] = useState(null);
   const [erroAcao, setErroAcao] = useState(null);
-  const { alertas, dados, erro, carregar, setDados } = useAlertas(semanas);
+  const { alertas, dados, erro, carregar, setDados, fimFer } = useAlertas(semanas, true);
+  const [abertos, setAbertos] = useState(() => new Set());
+  const alterna = (k) => setAbertos((x) => { const n = new Set(x); if (n.has(k)) n.delete(k); else n.add(k); return n; });
 
   async function marcar(chaves, tratado) {
     setErroAcao(null);
@@ -106,7 +122,7 @@ export default function Alertas() {
       {!alertas ? <p className="mudo">A carregar…</p> : (
         <>
           <div className={alertas.porTratar ? 'aviso-caixa' : 'ok-caixa'}>
-            {alertas.porTratar ? <><strong>{alertas.porTratar} {alertas.porTratar > 1 ? 'visitas precisam' : 'visita precisa'} de atenção.</strong> Abre cada visita, troca quem vai ou muda o dia, e guarda só essa visita. Quando a pessoa ausente sai da visita, o alerta desaparece sozinho. Se ficar como está, marca como tratado.</> : 'Nada por tratar nas próximas semanas.'}
+            {alertas.porTratar ? <><strong>{alertas.porTratar} {alertas.porTratar > 1 ? 'visitas precisam' : 'visita precisa'} de atenção nas próximas {semanas} semanas.</strong> Abre cada visita, troca quem vai ou muda o dia, e guarda só essa visita. Quando a pessoa ausente sai da visita, o alerta desaparece sozinho. Se ficar como está, marca como tratado.</> : 'Nada por tratar nas próximas semanas.'}
           </div>
 
           <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -133,17 +149,22 @@ export default function Alertas() {
           </section>
 
           <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <h2>Feriados</h2>
+            <h2>Feriados até ao fim de {somaDias(fimFer, -1).getUTCFullYear()}</h2>
+            <p className="mudo" style={{ margin: '-4px 0 0' }}>Os feriados das próximas {semanas} semanas aparecem abertos; os outros abrem-se a carregar no feriado.</p>
             {!alertas.feriados.length && <p className="mudo" style={{ margin: 0 }}>Não há feriados neste período.</p>}
             {alertas.feriados.map((f) => {
               const l = filtrar(f.visitas);
               const porTratar = f.visitas.filter((x) => !x.tratado);
               const fds = diaSemana(deLocal(f.data)) > 4;
+              const aberto = f.longe ? abertos.has(f.data) : true;
+              const ano = deLocal(f.data).getUTCFullYear() !== hojeLisboa().getUTCFullYear() ? ' ' + deLocal(f.data).getUTCFullYear() : '';
               return (
                 <div key={f.data} className="alerta-grupo">
                   <div className="alerta-cab">
                     <div>
-                      <strong>{DIAS_CURTOS[diaSemana(deLocal(f.data))]} {dataCurta(deLocal(f.data))} · {f.nome}</strong>
+                      {f.longe && f.visitas.length > 0
+                        ? <button className="al-abrir" onClick={() => alterna(f.data)} aria-expanded={aberto}>{aberto ? '▾' : '▸'} <strong>{DIAS_CURTOS[diaSemana(deLocal(f.data))]} {dataCurta(deLocal(f.data))}{ano} · {f.nome}</strong></button>
+                        : <strong>{DIAS_CURTOS[diaSemana(deLocal(f.data))]} {dataCurta(deLocal(f.data))}{ano} · {f.nome}</strong>}
                       <div className="mudo">
                         {!f.visitas.length ? (fds ? 'Calha ao fim de semana; não há visitas marcadas.' : 'Não há visitas marcadas neste dia.')
                           : `${f.visitas.filter((x) => x.motivo === 'movida').length} passam para o dia útil seguinte · ${f.visitas.filter((x) => x.motivo === 'no_feriado').length} ficam marcadas no feriado`}
@@ -151,7 +172,7 @@ export default function Alertas() {
                     </div>
                     {porTratar.length > 1 && <button className="btn peq" onClick={() => marcar(porTratar.map((x) => x.chave), true)}>Marcar todas como tratadas</button>}
                   </div>
-                  {l.map((x) => <Linha key={x.chave} x={x} extra={x.motivo === 'movida' ? 'passa para este dia por causa do feriado' : 'marcada no próprio feriado'} />)}
+                  {aberto && l.map((x) => <Linha key={x.chave} x={x} extra={x.motivo === 'movida' ? 'passa para este dia por causa do feriado' : 'marcada no próprio feriado'} />)}
                 </div>
               );
             })}
