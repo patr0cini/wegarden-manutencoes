@@ -11,6 +11,7 @@ import Registos from './paginas/Registos.jsx';
 import Acessos from './paginas/Acessos.jsx';
 import EquipaLink from './paginas/EquipaLink.jsx';
 import Lucro from './paginas/Lucro.jsx';
+import Alertas, { ContadorAlertas } from './paginas/Alertas.jsx';
 
 const NOMES_PAPEL = { direcao: 'Direção', escritorio: 'Escritório', diretor_manutencoes: 'Diretor de manutenções' };
 
@@ -58,12 +59,13 @@ function Interno({ rota }) {
 
   const menu = [
     ['/', 'Planeamento semanal'],
+    ['/alertas', 'Alertas'],
     ['/registos', 'Registos das equipas'],
     ['/jardins', 'Clientes e jardins'],
-    ['/equipas', 'Equipas e links'],
+    ['/equipas', 'Equipas, pessoas e férias'],
   ];
   const veValores = papel === 'direcao' || papel === 'escritorio';
-  if (veValores) menu.splice(3, 0, ['/lucro', 'Avenças e lucro']);
+  if (veValores) menu.splice(4, 0, ['/lucro', 'Avenças e lucro']);
   if (papel === 'direcao') menu.push(['/acessos', 'Acessos']);
   const ativo = (c) => (c === '/' ? rota === '/' || rota.startsWith('/planeamento') : rota.startsWith(c));
 
@@ -72,6 +74,7 @@ function Interno({ rota }) {
   else if (rota.startsWith('/jardins')) pagina = <Jardins />;
   else if (rota.startsWith('/equipas')) pagina = <Equipas />;
   else if (rota.startsWith('/registos')) pagina = <Registos />;
+  else if (rota.startsWith('/alertas')) pagina = <Alertas />;
   else if (rota.startsWith('/acessos') && papel === 'direcao') pagina = <Acessos />;
   else if (rota.startsWith('/lucro') && veValores) pagina = <Lucro />;
 
@@ -82,12 +85,12 @@ function Interno({ rota }) {
         <header className="barra-movel">
           <img src="./logo-branco.svg" alt="We Garden" />
           <span className="barra-pagina">{atual}</span>
-          <button className="barra-botao" onClick={() => setMenuAberto(!menuAberto)} aria-expanded={menuAberto} aria-controls="menu-principal">{menuAberto ? 'Fechar' : 'Menu'}</button>
+          <button className="barra-botao" onClick={() => setMenuAberto(!menuAberto)} aria-expanded={menuAberto} aria-controls="menu-principal">{menuAberto ? 'Fechar' : <>Menu<ContadorAlertas key={rota} /></>}</button>
         </header>
         <nav id="menu-principal" className={'menu' + (menuAberto ? ' aberto' : '')} aria-label="Menu principal" onClick={(e) => { if (e.target.closest('a')) setMenuAberto(false); }}>
           <div className="marca"><img src="./logo-branco.svg" alt="We Garden" /><span>Manutenções</span></div>
           {menu.map(([c, t]) => (
-            <a key={c} href={'#' + c} className={ativo(c) ? 'ativo' : ''} aria-current={ativo(c) ? 'page' : undefined}>{t}</a>
+            <a key={c} href={'#' + c} className={ativo(c) ? 'ativo' : ''} aria-current={ativo(c) ? 'page' : undefined}>{t}{c === '/alertas' && <ContadorAlertas key={rota} />}</a>
           ))}
           <div className="sessao">
             <div><strong style={{ color: '#fff' }}>{NOMES_PAPEL[papel]}</strong></div>

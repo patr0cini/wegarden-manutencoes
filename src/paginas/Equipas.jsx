@@ -1,8 +1,31 @@
 import React, { useState } from 'react';
 import { supabase, mensagemErro } from '../lib/supabase.js';
 import { useReferencias } from '../lib/referencias.jsx';
+import { useRota } from '../lib/rota.js';
+import Pessoas from './Pessoas.jsx';
+import Ferias from './Ferias.jsx';
+
+const SEPARADORES = [['', 'Equipas e links'], ['pessoas', 'Pessoas'], ['ferias', 'Férias e ausências']];
 
 export default function Equipas() {
+  const ref = useReferencias();
+  const rota = useRota();
+  const sep = rota.split('/')[2] || '';
+  const n = ref.pessoas.filter((p) => p.ativa).length;
+  return (
+    <>
+      <div className="topo">
+        <div><div className="sobre">{ref.equipas.filter((e) => e.ativa).length} equipas · {n} pessoas</div><h1>Equipas, pessoas e férias</h1></div>
+      </div>
+      <div className="segmentos" role="tablist" aria-label="Separadores" style={{ alignSelf: 'flex-start' }}>
+        {SEPARADORES.map(([k, t]) => <a key={k} role="tab" aria-selected={sep === k} className={sep === k ? 'on' : ''} href={'#/equipas' + (k ? '/' + k : '')}>{t}</a>)}
+      </div>
+      {sep === 'pessoas' ? <Pessoas /> : sep === 'ferias' ? <Ferias /> : <EquipasLinks />}
+    </>
+  );
+}
+
+function EquipasLinks() {
   const ref = useReferencias();
   const [msg, setMsg] = useState(null);
   const [novaPessoa, setNovaPessoa] = useState({});
@@ -85,16 +108,13 @@ export default function Equipas() {
 
   return (
     <>
-      <div className="topo">
-        <div><div className="sobre">{ref.equipas.length} equipas</div><h1>Equipas e links</h1></div>
-      </div>
       <p className="mudo" style={{ margin: 0 }}>Cada chefe de equipa abre o link da sua equipa no telemóvel, sem palavra-passe. O link só mostra o plano e os registos dessa equipa. Se um link sair da equipa, gera um novo: o antigo deixa de funcionar.</p>
       {msg?.ok && <div className="ok-caixa" role="status">{msg.ok}</div>}
       {msg?.erro && <div className="erro-caixa" role="alert">{msg.erro}</div>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 16 }}>
         {ref.equipas.map((e) => {
-          const pessoas = ref.pessoas.filter((p) => p.equipa_id === e.id && p.ativa);
+          const pessoas = ref.pessoas.filter((p) => (p.equipa_id === e.id || (p.equipas_extra || []).includes(e.id)) && p.ativa);
           return (
             <section key={e.id} className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 10, opacity: e.ativa ? 1 : 0.6 }}>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>

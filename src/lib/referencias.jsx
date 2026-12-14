@@ -10,12 +10,12 @@ export function ReferenciasProvider({ children }) {
 
   const carregar = useCallback(async () => {
     const q = (t, ordem = 'nome') => supabase.from(t).select('*').order(ordem);
-    const [eq, jd, ps, vt, cl, fr] = await Promise.all([
-      q('mnt_equipas', 'ordem'), q('mnt_jardins'), q('mnt_pessoas'), q('mnt_viaturas'), q('mnt_clientes'), q('mnt_feriados', 'data'),
+    const [eq, jd, ps, vt, cl, fr, au] = await Promise.all([
+      q('mnt_equipas', 'ordem'), q('mnt_jardins'), q('mnt_pessoas'), q('mnt_viaturas'), q('mnt_clientes'), q('mnt_feriados', 'data'), q('mnt_ausencias', 'de'),
     ]);
     const e = [eq, jd, ps, vt, cl, fr].find((r) => r.error);
     if (e) { setErro(e.error.message); return; }
-    setDados({ equipas: eq.data, jardins: jd.data, pessoas: ps.data, viaturas: vt.data, clientes: cl.data, feriados: fr.data });
+    setDados({ equipas: eq.data, jardins: jd.data, pessoas: ps.data, viaturas: vt.data, clientes: cl.data, feriados: fr.data, ausencias: au.error ? [] : au.data });
   }, []);
 
   useEffect(() => { carregar(); }, [carregar]);

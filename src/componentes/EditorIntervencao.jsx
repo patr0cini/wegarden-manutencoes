@@ -4,6 +4,7 @@ import { useReferencias } from '../lib/referencias.jsx';
 import { lerRegra, escreverRegra, resumoRegra, proximasDatas, cortarRegra } from '../lib/recorrencia.js';
 import { deLocal, isoDia, hora, paraLocal, somaDias, somaMin, dataLonga, DIAS_CURTOS, diaSemana } from '../lib/datas.js';
 import { ListaIndicacoes } from './ListaIndicacoes.jsx';
+import { ausentesNoDia, pertence, TIPOS_AUSENCIA } from '../lib/ausencias.js';
 
 const FREQS = [['none', 'Não se repete'], ['daily', 'Diária'], ['weekly', 'Semanal'], ['monthly', 'Mensal'], ['yearly', 'Anual']];
 const UNIDADE = { daily: ['dia', 'dias'], weekly: ['semana', 'semanas'], monthly: ['mês', 'meses'], yearly: ['ano', 'anos'] };
@@ -47,7 +48,12 @@ export default function EditorIntervencao({ ocorrencia, intervencao, excecao, no
   }, [rrule, data, hIni, saltar]);
 
   const jardimEscolhido = ref.jardins.find((j) => j.nome.toLowerCase() === jardimNome.trim().toLowerCase());
-  const pessoasOrd = [...ref.pessoas.filter((p) => p.ativa)].sort((x, y) => (y.equipa_id === equipa) - (x.equipa_id === equipa) || x.nome.localeCompare(y.nome));
+  const pessoasOrd = [...ref.pessoas.filter((p) => p.ativa)].sort((x, y) => pertence(y, equipa) - pertence(x, equipa) || x.nome.localeCompare(y.nome));
+  const ausentes = ausentesNoDia(ref.ausencias, data);
+  const daEquipa = ref.pessoas.filter((p) => p.ativa && pertence(p, equipa));
+  // quem conta para esta visita: os escolhidos, ou a equipa toda se ninguém foi escolhido
+  const contam = pessoas.length ? pessoas : daEquipa.map((p) => p.id);
+  const ausentesAqui = contam.filter((id) => ausentes.has(id)).map((id) => ref.pessoa[id]).filter(Boolean);
 
   const muda = (k, v) => setRegra({ ...regra, [k]: v });
 
@@ -184,10 +190,16 @@ export default function EditorIntervencao({ ocorrencia, intervencao, excecao, no
               <div className="campo"><label className="etq" htmlFor="hf">Fim</label><input id="hf" type="time" value={hFim} onChange={(e) => setHFim(e.target.value)} step="900" /></div>
             </div>
             <div className="campo">
-              <span className="etq">Quem vai</span>
+              <span className="etq">Quem vai{!pessoas.length && daEquipa.length ? ' · se ninguém for escolhido, conta a equipa toda' : ''}</span>
+              {ausentesAqui.length > 0 && (
+                <div className="aviso-caixa" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '8px 12px' }}>
+                  <span style={{ flex: 1 }}>{ausentesAqui.map((p) => `${p.nome} (${TIPOS_AUSENCIA[ausentes.get(p.id).tipo].toLowerCase()})`).join(', ')} {ausentesAqui.length > 1 ? 'estão ausentes' : 'está ausente'} neste dia.</span>
+                  <button type="button" className="btn peq" onClick={() => setPessoas(contam.filter((id) => !ausentes.has(id)))}>Tirar desta visita</button>
+                </div>
+              )}
               <div className="chips">
                 {pessoasOrd.map((p) => (
-                  <button key={p.id} type="button" className={'chip' + (pessoas.includes(p.id) ? ' on' : '')} onClick={() => setPessoas(pessoas.includes(p.id) ? pessoas.filter((x) => x !== p.id) : [...pessoas, p.id])}>{pessoas.includes(p.id) ? '✓ ' : ''}{p.nome}</button>
+                  <button key={p.id} type="button" className={'chip' + (pessoas.includes(p.id) ? ' on' : '') + (ausentes.has(p.id) ? ' ausente' : '')} onClick={() => setPessoas(pessoas.includes(p.id) ? pessoas.filter((x) => x !== p.id) : [...pessoas, p.id])} title={ausentes.has(p.id) ? TIPOS_AUSENCIA[ausentes.get(p.id).tipo] + ' neste dia' : undefined}>{pessoas.includes(p.id) ? '✓ ' : ''}{p.nome}{ausentes.has(p.id) ? ' · ' + TIPOS_AUSENCIA[ausentes.get(p.id).tipo].toLowerCase() : ''}</button>
                 ))}
               </div>
               <div style={{ display: 'flex', gap: 8 }}>

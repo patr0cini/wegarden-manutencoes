@@ -149,10 +149,12 @@ function CaixaIndicacao({ i, verFoto }) {
 
 function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
   const v = form.visita;
-  const daEquipa = d.pessoas.filter((p) => p.equipa_id === d.equipa.id).map((p) => p.id);
+  const fora = new Set((d.ausencias || []).filter((a) => a.de <= form.data && form.data <= a.ate).map((a) => a.pessoa_id));
+  const daEquipa = d.pessoas.filter((p) => p.equipa_id === d.equipa.id || (p.equipas_extra || []).includes(d.equipa.id)).map((p) => p.id);
   const planeadas = v?.pessoas?.length ? v.pessoas : daEquipa;
   // o chefe que abre o link está sempre marcado por defeito
-  const iniciais = d.equipa.chefe_id && !planeadas.includes(d.equipa.chefe_id) ? [d.equipa.chefe_id, ...planeadas] : planeadas;
+  // quem está de férias ou ausente nesse dia não vem marcado (pode marcar-se à mão)
+  const iniciais = (d.equipa.chefe_id && !planeadas.includes(d.equipa.chefe_id) ? [d.equipa.chefe_id, ...planeadas] : planeadas).filter((id) => !fora.has(id));
   const agora = agoraLisboa();
   const [jid, setJid] = useState(form.jardim_id);
   const [hIni, setHIni] = useState(v ? hora(v.inicio) : '08:00');
