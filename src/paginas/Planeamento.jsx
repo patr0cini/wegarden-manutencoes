@@ -1,4 +1,5 @@
 import { indicacoesDaVisita } from '../lib/indicacoes.js';
+import { useEstreito } from '../lib/ecra.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { useReferencias } from '../lib/referencias.jsx';
@@ -55,6 +56,7 @@ function faixas(lista) {
 }
 
 export default function Planeamento() {
+  const estreito = useEstreito();
   const ref = useReferencias();
   const hoje = hojeLisboa();
   const [vista, setVista] = useState(() => lerLocal(CHAVE_VISTA, 'semana'));
@@ -144,7 +146,7 @@ export default function Planeamento() {
           <div className="sobre">{sobre}</div>
           <h1>{titulo}</h1>
         </div>
-        <div className="acoes">
+        <div className="acoes barra-plan">
           <div className="segmentos" role="tablist" aria-label="Vista">
             {VISTAS.map(([k, t]) => <button key={k} role="tab" aria-selected={vista === k} className={vista === k ? 'on' : ''} onClick={() => mudarVista(k)}>{t}</button>)}
           </div>
@@ -152,7 +154,7 @@ export default function Planeamento() {
           <button className="btn" onClick={() => setData(hoje)}>Hoje</button>
           <button className="btn" onClick={() => andar(1)} aria-label="Seguinte">›</button>
           <input type="date" className="btn" value={isoDia(data)} onChange={(e) => e.target.value && setData(deLocal(e.target.value))} aria-label="Ir para a data" />
-          <button className="btn prim" onClick={() => nova(vista === 'dia' ? data : somaDias(hoje, 1))}>+ Nova intervenção</button>
+          <button className="btn prim nova-int" onClick={() => nova(vista === 'dia' ? data : somaDias(hoje, 1))} aria-label="Nova intervenção"><span className="mais">+</span><span className="txt"> Nova intervenção</span></button>
         </div>
       </div>
 
@@ -173,10 +175,11 @@ export default function Planeamento() {
       {erro && <div className="erro-caixa">{erro}</div>}
       {!dados ? <div className="mudo">A carregar…</div> : (
         <>
-          {vista === 'dia' && <VistaDia data={data} visitas={visitas} equipas={equipasAtivas.filter((e) => !ocultas.has(e.id))} semEquipa={visitas.some((v) => !v.equipa_id)} ref_={ref} estado={estado} abrir={abrir} nova={nova} hoje={hoje} />}
-          {vista === 'semana' && <VistaSemana de={de} visitas={visitas} fimDeSemana={fimDeSemana} setFimDeSemana={setFimDeSemana} ref_={ref} estado={estado} abrir={abrir} nova={nova} hoje={hoje} irDia={irDia} equipaDe={equipaDe} />}
+          {estreito && vista !== 'mes' && <VistaLista vista={vista} de={vista === 'dia' ? data : inicioSemana(data)} visitas={visitas} equipas={equipasAtivas.filter((e) => !ocultas.has(e.id))} ref_={ref} estado={estado} abrir={abrir} nova={nova} hoje={hoje} equipaDe={equipaDe} />}
+          {!estreito && vista === 'dia' && <VistaDia data={data} visitas={visitas} equipas={equipasAtivas.filter((e) => !ocultas.has(e.id))} semEquipa={visitas.some((v) => !v.equipa_id)} ref_={ref} estado={estado} abrir={abrir} nova={nova} hoje={hoje} />}
+          {!estreito && vista === 'semana' && <VistaSemana de={de} visitas={visitas} fimDeSemana={fimDeSemana} setFimDeSemana={setFimDeSemana} ref_={ref} estado={estado} abrir={abrir} nova={nova} hoje={hoje} irDia={irDia} equipaDe={equipaDe} />}
           {vista === 'mes' && <VistaMes de={de} mes={data.getUTCMonth()} visitas={visitas} ref_={ref} estado={estado} abrir={abrir} hoje={hoje} irDia={irDia} equipaDe={equipaDe} />}
-          {vista === 'equipas' && <VistaEquipas de={inicioSemana(data)} visitas={visitas} fimDeSemana={fimDeSemana} setFimDeSemana={setFimDeSemana} equipas={equipasAtivas.filter((e) => !ocultas.has(e.id))} ref_={ref} estado={estado} abrir={abrir} hoje={hoje} irDia={irDia} />}
+          {!estreito && vista === 'equipas' && <VistaEquipas de={inicioSemana(data)} visitas={visitas} fimDeSemana={fimDeSemana} setFimDeSemana={setFimDeSemana} equipas={equipasAtivas.filter((e) => !ocultas.has(e.id))} ref_={ref} estado={estado} abrir={abrir} hoje={hoje} irDia={irDia} />}
         </>
       )}
 
@@ -317,6 +320,13 @@ function VistaMes({ de, mes, visitas, ref_, estado, abrir, hoje, irDia, equipaDe
               );
             })}
             {lista.length > MAX && <button className="mmais" onClick={() => irDia(d)}>+{lista.length - MAX} mais</button>}
+            {lista.length > 0 && (
+              <button className="mpontos" onClick={() => irDia(d)} aria-label={`${lista.length} visitas, ver o dia`}>
+                {[...new Set(lista.map((v) => equipaDe(v).cor))].map((c) => <span key={c} className="q" style={{ background: c }} />)}
+                <b>{lista.length}</b>
+                {lista.some((v) => estado(v) === 'falta') && <span className="legenda-ponto" />}
+              </button>
+            )}
           </div>
         );
       })}
@@ -372,5 +382,65 @@ function VistaEquipas({ de, visitas, fimDeSemana, setFimDeSemana, equipas, ref_,
       </div>
       {!temFds && <label className="mudo" style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}><input type="checkbox" checked={fimDeSemana} onChange={(e) => setFimDeSemana(e.target.checked)} /> Mostrar sábado e domingo</label>}
     </>
+  );
+}
+
+// telemóvel: agenda por dia (dia e semana) ou por equipa (equipas)
+function VistaLista({ vista, de, visitas, equipas, ref_, estado, abrir, nova, hoje, equipaDe }) {
+  const nDias = vista === 'dia' ? 1 : visitas.some((v) => diaSemana(v.inicio) > 4) ? 7 : 5;
+  const dias = Array.from({ length: nDias }, (_, i) => somaDias(de, i));
+  const porDia = (d, lista) => lista.filter((v) => isoDia(v.inicio) === isoDia(d)).sort((a, b) => a.inicio - b.inicio || (equipaDe(a).nome > equipaDe(b).nome ? 1 : -1));
+  const Linha = ({ v, mostrarEquipa = true }) => {
+    const st = estado(v);
+    const eq = equipaDe(v);
+    return (
+      <button className={'agenda-linha ' + st} style={{ '--cor': eq.cor }} onClick={() => abrir(v)}>
+        <span className="ag-hora">{hora(v.inicio)}<small>{hora(v.fim)}</small></span>
+        <span className="ag-corpo">
+          <strong>{ref_.jardim[v.jardim_id]?.nome || '?'}</strong>
+          <small>{mostrarEquipa ? eq.nome : ''}{v.repete ? (mostrarEquipa ? ' · ' : '') + '↻' : ''}{v.ind?.length && st !== 'feita' ? ' · ✎ ' + v.ind.length + ' indicaç' + (v.ind.length > 1 ? 'ões' : 'ão') : ''}</small>
+        </span>
+        <span className="ag-estado">{st === 'feita' ? '✓' : st === 'falta' ? <span className="legenda-ponto" aria-label="passou sem registo" /> : ''}</span>
+      </button>
+    );
+  };
+  const CabDia = ({ d, n }) => (
+    <div className={'agenda-dia' + (isoDia(d) === isoDia(hoje) ? ' hoje' : '')}>
+      <span>{DIAS_LONGOS[diaSemana(d)].replace(/^./, (c) => c.toUpperCase())}, {d.getUTCDate()} {MESES[d.getUTCMonth()].slice(0, 3)}{ref_.feriadoNome[isoDia(d)] ? <em> · {ref_.feriadoNome[isoDia(d)]}</em> : null}</span>
+      <span className="mudo">{n ? n + (n > 1 ? ' visitas' : ' visita') : 'sem visitas'}</span>
+      <button className="btn peq" onClick={() => nova(d)} aria-label="Nova intervenção neste dia">+</button>
+    </div>
+  );
+  if (vista === 'equipas') {
+    return (
+      <div className="agenda">
+        {equipas.map((e) => {
+          const dela = visitas.filter((v) => v.equipa_id === e.id);
+          return (
+            <section key={e.id} className="agenda-bloco">
+              <div className="agenda-equipa" style={{ '--cor': e.cor }}><span className="q" />Equipa {e.nome}<span className="mudo">{e.chefe ? ' · ' + e.chefe : ''} · {dela.length} visitas</span></div>
+              {dias.map((d) => {
+                const l = porDia(d, dela);
+                return l.length ? <div key={isoDia(d)}><div className="agenda-sub">{DIAS_CURTOS[diaSemana(d)]} {d.getUTCDate()}</div>{l.map((v) => <Linha key={v.chave} v={v} mostrarEquipa={false} />)}</div> : null;
+              })}
+              {!dela.length && <p className="mudo" style={{ margin: '6px 0' }}>Sem visitas nesta semana.</p>}
+            </section>
+          );
+        })}
+      </div>
+    );
+  }
+  return (
+    <div className="agenda">
+      {dias.map((d) => {
+        const l = porDia(d, visitas);
+        return (
+          <section key={isoDia(d)} className="agenda-bloco">
+            <CabDia d={d} n={l.length} />
+            {l.map((v) => <Linha key={v.chave} v={v} />)}
+          </section>
+        );
+      })}
+    </div>
   );
 }

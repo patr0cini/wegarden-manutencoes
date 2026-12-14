@@ -24,6 +24,8 @@ function Interno({ rota }) {
   const [sessao, setSessao] = useState(undefined);
   const [papel, setPapel] = useState(undefined);
   const [erro, setErro] = useState(null);
+  const [menuAberto, setMenuAberto] = useState(false);
+  useEffect(() => setMenuAberto(false), [rota]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSessao(data.session));
@@ -73,10 +75,16 @@ function Interno({ rota }) {
   else if (rota.startsWith('/acessos') && papel === 'direcao') pagina = <Acessos />;
   else if (rota.startsWith('/lucro') && veValores) pagina = <Lucro />;
 
+  const atual = menu.find(([c]) => ativo(c))?.[1] || '';
   return (
     <ReferenciasProvider>
       <div className="app">
-        <nav className="menu" aria-label="Menu principal">
+        <header className="barra-movel">
+          <img src="./logo-branco.svg" alt="We Garden" />
+          <span className="barra-pagina">{atual}</span>
+          <button className="barra-botao" onClick={() => setMenuAberto(!menuAberto)} aria-expanded={menuAberto} aria-controls="menu-principal">{menuAberto ? 'Fechar' : 'Menu'}</button>
+        </header>
+        <nav id="menu-principal" className={'menu' + (menuAberto ? ' aberto' : '')} aria-label="Menu principal" onClick={(e) => { if (e.target.closest('a')) setMenuAberto(false); }}>
           <div className="marca"><img src="./logo-branco.svg" alt="We Garden" /><span>Manutenções</span></div>
           {menu.map(([c, t]) => (
             <a key={c} href={'#' + c} className={ativo(c) ? 'ativo' : ''} aria-current={ativo(c) ? 'page' : undefined}>{t}</a>
