@@ -3,7 +3,11 @@ import { supabase, mensagemErro } from '../lib/supabase.js';
 import { useReferencias } from '../lib/referencias.jsx';
 import { hojeLisboa, isoDia, somaDias, deLocal, dataCurta, hora, DIAS_CURTOS, diaSemana } from '../lib/datas.js';
 import { expandir } from '../lib/recorrencia.js';
-import { calcularAlertas } from '../lib/alertas.js';
+import { calcularAlertas, outrosAlertas } from '../lib/alertas.js';
+import { marcarSobreposicoes } from '../lib/carga.js';
+
+// a plataforma substitui o Forms a partir deste dia: antes não há registos para comparar
+const ARRANQUE = '2027-01-04';
 import { TIPOS_AUSENCIA } from '../lib/ausencias.js';
 import EditorIntervencao from '../componentes/EditorIntervencao.jsx';
 
@@ -19,25 +23,32 @@ export function useAlertas(semanas = 8, feriadosDoAno = false) {
   const fimFer = deLocal(`${anoFer + 1}-01-01`);
   const ate = feriadosDoAno && fimFer > ateJanela ? fimFer : ateJanela;
   const carregar = useCallback(async () => {
-    const [it, ex, tr] = await Promise.all([
+    const desdeReg = isoDia(somaDias(de, -30)) > ARRANQUE ? isoDia(somaDias(de, -30)) : ARRANQUE;
+    const [it, ex, tr, rg, hi] = await Promise.all([
       supabase.from('mnt_intervencoes').select('*').eq('ativa', true),
-      supabase.from('mnt_excecoes').select('*').gte('data_original', isoDia(somaDias(de, -21))).lte('data_original', isoDia(somaDias(ate, 21))),
+      supabase.from('mnt_excecoes').select('*').gte('data_original', isoDia(somaDias(de, -51))).lte('data_original', isoDia(somaDias(ate, 21))),
       supabase.from('mnt_alertas_tratados').select('chave'),
+      supabase.from('mnt_registos').select('id, jardim_id, data, intervencao_id, data_prevista').gte('data', desdeReg),
+      supabase.rpc('mnt_horas_ideais'),
     ]);
     const e = [it, ex].find((r) => r.error);
     if (e) { setErro(e.error.message); return; }
-    setDados({ intervencoes: it.data, excecoes: ex.data, tratados: new Set((tr.data || []).map((x) => x.chave)) });
+    setDados({ intervencoes: it.data, excecoes: ex.data, tratados: new Set((tr.data || []).map((x) => x.chave)), registos: rg.data || [], avencas: hi.data || [], desdeReg });
   }, [semanas, feriadosDoAno]);
   useEffect(() => { carregar(); }, [carregar, ref.ausencias]);
 
   const alertas = useMemo(() => {
     if (!dados) return null;
     const todas = expandir(dados.intervencoes, dados.excecoes, ref.feriadoSet, de, ate);
-    const janela = todas.filter((v) => v.inicio < ateJanela);
+    const janela = marcarSobreposicoes(todas.filter((v) => v.inicio < ateJanela));
+    const comuns = { pessoas: ref.pessoas, equipas: ref.equipas, feriadoNome: ref.feriadoNome, tratados: dados.tratados, feriados: ref.feriados, jardim: ref.jardim };
     // ausências só no período escolhido; feriados até onde foi pedido
-    const r = calcularAlertas({ visitas: janela, ausencias: ref.ausencias.filter((a) => a.ate >= isoDia(de)), pessoas: ref.pessoas, equipas: ref.equipas, feriadoNome: ref.feriadoNome, tratados: dados.tratados });
+    const r = calcularAlertas({ ...comuns, visitas: janela, ausencias: ref.ausencias.filter((a) => a.ate >= isoDia(de)) });
+    const passadas = dados.desdeReg < isoDia(de) ? expandir(dados.intervencoes, dados.excecoes, ref.feriadoSet, deLocal(dados.desdeReg), de) : [];
+    r.outros = outrosAlertas({ passadas, futuras: janela, registos: dados.registos, avencas: dados.avencas, jardins: ref.jardins, tratados: dados.tratados, pessoas: ref.pessoas, hoje: de });
+    r.porTratar += r.outros.porTratar;
     if (ate > ateJanela) {
-      const longe = calcularAlertas({ visitas: todas.filter((v) => v.inicio >= ateJanela), ausencias: [], pessoas: ref.pessoas, equipas: ref.equipas, feriadoNome: ref.feriadoNome, tratados: dados.tratados });
+      const longe = calcularAlertas({ ...comuns, visitas: todas.filter((v) => v.inicio >= ateJanela), ausencias: [] });
       for (const f of longe.feriados) {
         const mesmo = r.feriados.find((x) => x.data === f.data);
         if (mesmo) mesmo.visitas.push(...f.visitas); else r.feriados.push({ ...f, longe: true });
@@ -47,9 +58,10 @@ export function useAlertas(semanas = 8, feriadosDoAno = false) {
     // feriados da janela, mesmo sem visitas
     const comVisitas = new Set(r.feriados.map((f) => f.data));
     for (const f of ref.feriados) if (f.data >= isoDia(de) && f.data < isoDia(ate) && !comVisitas.has(f.data)) r.feriados.push({ data: f.data, nome: f.nome, visitas: [], longe: f.data >= isoDia(ateJanela) });
+    for (const f of r.feriados) f.concelho = ref.feriados.find((x) => x.data === f.data)?.concelho || null;
     r.feriados.sort((x, y) => (x.data < y.data ? -1 : 1));
     return r;
-  }, [dados, ref.ausencias, ref.pessoas, ref.feriados]);
+  }, [dados, ref.ausencias, ref.pessoas, ref.feriados, ref.jardins]);
 
   return { alertas, dados, erro, carregar, setDados, ateJanela, fimFer: ate };
 }
@@ -125,6 +137,8 @@ export default function Alertas() {
             {alertas.porTratar ? <><strong>{alertas.porTratar} {alertas.porTratar > 1 ? 'visitas precisam' : 'visita precisa'} de atenção nas próximas {semanas} semanas.</strong> Abre cada visita e decide: troca quem vai, muda o dia ou cancela, e guarda só essa visita. Quando a pessoa ausente sai da visita ou a visita sai do feriado, o alerta desaparece sozinho. Se ficar como está, marca como tratado.</> : 'Nada por tratar nas próximas semanas.'}
           </div>
 
+          <OutrosAlertas o={alertas.outros} filtrar={filtrar} Linha={Linha} marcar={marcar} ref_={ref} desdeReg={dados?.desdeReg} />
+
           <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <h2>Férias e ausências</h2>
             {!alertas.ausencias.length && <p className="mudo" style={{ margin: 0 }}>Nenhuma ausência marcada afeta visitas planeadas. As férias marcam-se em <a href="#/equipas/ferias">Equipas › Férias e ausências</a>.</p>}
@@ -165,14 +179,15 @@ export default function Alertas() {
                       {f.longe && f.visitas.length > 0
                         ? <button className="al-abrir" onClick={() => alterna(f.data)} aria-expanded={aberto}>{aberto ? '▾' : '▸'} <strong>{DIAS_CURTOS[diaSemana(deLocal(f.data))]} {dataCurta(deLocal(f.data))}{ano} · {f.nome}</strong></button>
                         : <strong>{DIAS_CURTOS[diaSemana(deLocal(f.data))]} {dataCurta(deLocal(f.data))}{ano} · {f.nome}</strong>}
+                      {f.concelho && <span className="pilula" style={{ marginLeft: 8 }}>municipal · {f.concelho}</span>}
                       <div className="mudo">
-                        {!f.visitas.length ? (fds ? 'Calha ao fim de semana; não há visitas marcadas.' : 'Não há visitas marcadas neste dia.')
+                        {!f.visitas.length ? (fds ? 'Calha ao fim de semana; não há visitas marcadas.' : f.concelho ? `Não há visitas marcadas neste dia em jardins de ${f.concelho}.` : 'Não há visitas marcadas neste dia.')
                           : `${f.visitas.length} ${f.visitas.length > 1 ? 'visitas marcadas' : 'visita marcada'} neste feriado: o diretor de manutenções decide se se mantém, muda de dia ou se cancela`}
                       </div>
                     </div>
                     {porTratar.length > 1 && <button className="btn peq" onClick={() => marcar(porTratar.map((x) => x.chave), true)}>Marcar todas como tratadas</button>}
                   </div>
-                  {aberto && l.map((x) => <Linha key={x.chave} x={x} extra="marcada no feriado" />)}
+                  {aberto && l.map((x) => <Linha key={x.chave} x={x} extra={x.motivo === 'confirmar_concelho' ? `feriado de ${f.concelho}: confirmar o concelho do jardim` : 'marcada no feriado'} />)}
                 </div>
               );
             })}
@@ -188,5 +203,52 @@ export default function Alertas() {
         />
       )}
     </>
+  );
+}
+
+function OutrosAlertas({ o, filtrar, Linha, marcar, ref_, desdeReg }) {
+  if (!o) return null;
+  const fmt = (h) => (Math.round(h * 2) / 2).toLocaleString('pt-PT');
+  const Jardim = ({ x, texto }) => (
+    <div className={'alerta-linha' + (x.tratado ? ' tratado' : '')}>
+      <span className="al-corpo" style={{ gridColumn: '1 / 3' }}><strong><a href={'#/jardins/' + x.j.id}>{x.j.nome}</a></strong><small>{texto}</small></span>
+      <span className="al-acoes"><label className="al-tratado"><input type="checkbox" checked={x.tratado} onChange={(e) => marcar([x.chave], e.target.checked)} /> Tratado</label></span>
+    </div>
+  );
+  const Grupo = ({ titulo, lista, ajuda, children }) => {
+    const l = filtrar(lista);
+    const por = lista.filter((x) => !x.tratado);
+    if (!l.length) return null;
+    return (
+      <div className="alerta-grupo">
+        <div className="alerta-cab">
+          <div><strong>{titulo}</strong> · {lista.length}<div className="mudo">{ajuda}</div></div>
+          {por.length > 1 && <button className="btn peq" onClick={() => marcar(por.map((x) => x.chave), true)}>Marcar todas como tratadas</button>}
+        </div>
+        {l.map(children)}
+      </div>
+    );
+  };
+  const vazio = ![o.sobre, o.semRegisto, o.horas, o.semVisitas, o.semAvenca].some((l) => filtrar(l).length);
+  return (
+    <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <h2>Planeamento e registos</h2>
+      {vazio && <p className="mudo" style={{ margin: 0 }}>Sem sobreposições, visitas por registar nem diferenças nas horas das avenças.</p>}
+      <Grupo titulo="Visitas sobrepostas" lista={o.sobre} ajuda="A mesma equipa tem duas visitas ao mesmo tempo. Muda a hora de uma delas ou passa-a para outra equipa.">
+        {(x) => <Linha key={x.chave} x={x} extra={`cruza com ${ref_.jardim[x.o.jardim_id]?.nome || '?'} às ${hora(x.o.inicio)}`} />}
+      </Grupo>
+      <Grupo titulo="Visitas sem registo" lista={o.semRegisto} ajuda={`Passaram há mais de dois dias e a equipa não registou${desdeReg ? ' (desde ' + dataCurta(deLocal(desdeReg)) + ')' : ''}. Confirma com o chefe de equipa ou regista em Registos das equipas.`}>
+        {(x) => <Linha key={x.chave} x={x} extra="sem registo" />}
+      </Grupo>
+      <Grupo titulo="Horas planeadas longe das horas ideais da avença" lista={o.horas} ajuda="Horas-pessoa planeadas nas próximas 4 semanas, convertidas para um mês, contra as horas ideais da avença (diferença acima de 25%).">
+        {(x) => <Jardim key={x.chave} x={x} texto={`${fmt(x.mes)} h/mês planeadas · ideal ${fmt(x.ideal)} h/mês · ${x.mes > x.ideal ? '+' : ''}${Math.round(((x.mes - x.ideal) / x.ideal) * 100)}%`} />}
+      </Grupo>
+      <Grupo titulo="Com avença e sem visitas planeadas" lista={o.semVisitas} ajuda="Têm avença em vigor mas nenhuma visita no período escolhido.">
+        {(x) => <Jardim key={x.chave} x={x} texto="sem visitas no período" />}
+      </Grupo>
+      <Grupo titulo="Com visitas e sem avença" lista={o.semAvenca} ajuda="Têm visitas planeadas mas nenhuma avença em vigor (os contratos ficam de fora).">
+        {(x) => <Jardim key={x.chave} x={x} texto="sem avença em vigor" />}
+      </Grupo>
+    </section>
   );
 }

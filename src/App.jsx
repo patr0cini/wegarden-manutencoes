@@ -12,6 +12,7 @@ import Acessos from './paginas/Acessos.jsx';
 import EquipaLink from './paginas/EquipaLink.jsx';
 import Lucro from './paginas/Lucro.jsx';
 import Alertas, { ContadorAlertas } from './paginas/Alertas.jsx';
+import ProcuraRapida from './componentes/ProcuraRapida.jsx';
 
 const NOMES_PAPEL = { direcao: 'Direção', escritorio: 'Escritório', diretor_manutencoes: 'Diretor de manutenções' };
 
@@ -89,6 +90,7 @@ function Interno({ rota }) {
         </header>
         <nav id="menu-principal" className={'menu' + (menuAberto ? ' aberto' : '')} aria-label="Menu principal" onClick={(e) => { if (e.target.closest('a')) setMenuAberto(false); }}>
           <div className="marca"><img src="./logo-branco.svg" alt="We Garden" /><span>Manutenções</span></div>
+          <ProcuraRapida />
           {menu.map(([c, t]) => (
             <a key={c} href={'#' + c} className={ativo(c) ? 'ativo' : ''} aria-current={ativo(c) ? 'page' : undefined}>{t}{c === '/alertas' && <ContadorAlertas key={rota} />}</a>
           ))}

@@ -5,11 +5,12 @@ import { resumoRegra, lerRegra } from '../lib/recorrencia.js';
 import { deLocal, hora, dataLonga, duracaoTexto } from '../lib/datas.js';
 import EditorRegisto from '../componentes/EditorRegisto.jsx';
 import { ListaIndicacoes } from '../componentes/ListaIndicacoes.jsx';
+import { localizarJardim } from '../lib/geo.js';
 
 export default function Jardim({ id }) {
   const ref = useReferencias();
   const j = ref.jardim[id];
-  const [f, setF] = useState(() => j && { nome: j.nome, cliente: ref.cliente[j.cliente_id]?.nome || '', morada: j.morada || '', equipa_habitual_id: j.equipa_habitual_id || '', plano_url: j.plano_url || '', notas: j.notas || '' });
+  const [f, setF] = useState(() => j && { nome: j.nome, cliente: ref.cliente[j.cliente_id]?.nome || '', morada: j.morada || '', concelho: j.concelho || '', equipa_habitual_id: j.equipa_habitual_id || '', plano_url: j.plano_url || '', notas: j.notas || '' });
   const [series, setSeries] = useState([]);
   const [registos, setRegistos] = useState(null);
   const [msg, setMsg] = useState(null);
@@ -39,12 +40,18 @@ export default function Jardim({ id }) {
         }
       }
       const { error } = await supabase.from('mnt_jardins').update({
-        nome: f.nome.trim(), cliente_id: clienteId, morada: f.morada.trim() || null, equipa_habitual_id: f.equipa_habitual_id || null,
+        nome: f.nome.trim(), cliente_id: clienteId, morada: f.morada.trim() || null, concelho: f.concelho.trim() || null, equipa_habitual_id: f.equipa_habitual_id || null,
         plano_url: f.plano_url.trim() || null, notas: f.notas.trim() || null,
       }).eq('id', id);
       if (error) throw error;
+      let extra = '';
+      if (f.morada.trim() && (f.morada.trim() !== (j.morada || '') || j.lat == null)) {
+        const g = await localizarJardim({ ...j, concelho: f.concelho.trim() || null }, f.morada.trim());
+        if (g) { extra = ' Localizada no mapa' + (g.concelho ? ` (concelho: ${g.concelho})` : '') + '.'; if (g.concelho) setF((x) => ({ ...x, concelho: g.concelho })); }
+        else extra = ' Não foi possível encontrar a morada no mapa; confirma-a.';
+      }
       await ref.recarregar();
-      setMsg({ ok: 'Ficha guardada.' });
+      setMsg({ ok: 'Ficha guardada.' + extra });
     } catch (e) { setMsg({ erro: mensagemErro(e) }); }
   }
 
@@ -66,7 +73,14 @@ export default function Jardim({ id }) {
             <datalist id="lista-clientes">{ref.clientes.map((c) => <option key={c.id} value={c.nome} />)}</datalist>
             <span className="mudo">Vários jardins podem ter o mesmo cliente (ex.: ASC, Lda.).</span>
           </div>
-          <div className="campo"><label className="etq" htmlFor="fm">Morada</label><input id="fm" value={f.morada} onChange={(e) => setF({ ...f, morada: e.target.value })} /></div>
+          <div className="campo"><label className="etq" htmlFor="fm">Morada</label><input id="fm" value={f.morada} onChange={(e) => setF({ ...f, morada: e.target.value })} />
+            {j.lat != null && <span className="mudo">Localizado no mapa · <a href={`https://www.google.com/maps/search/?api=1&query=${j.lat},${j.lng}`} target="_blank" rel="noreferrer">ver</a></span>}</div>
+          <div className="campo">
+            <label className="etq" htmlFor="fz">Concelho</label>
+            <input id="fz" list="lista-concelhos" value={f.concelho} onChange={(e) => setF({ ...f, concelho: e.target.value })} placeholder="Preenche-se sozinho a partir da morada" />
+            <datalist id="lista-concelhos">{[...new Set([...ref.feriados.map((x) => x.concelho), ...ref.jardins.map((x) => x.concelho)].filter(Boolean))].sort().map((c) => <option key={c} value={c} />)}</datalist>
+            <span className="mudo">Serve para os feriados municipais: só contam para os jardins do concelho.</span>
+          </div>
           <div className="campo">
             <label className="etq" htmlFor="fe">Equipa habitual</label>
             <select id="fe" value={f.equipa_habitual_id} onChange={(e) => setF({ ...f, equipa_habitual_id: e.target.value })}>

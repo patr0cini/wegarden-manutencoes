@@ -1,3 +1,4 @@
+import { localizarJardim } from '../lib/geo.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { supabase, mensagemErro } from '../lib/supabase.js';
 import { useReferencias } from '../lib/referencias.jsx';
@@ -12,11 +13,14 @@ const UNIDADE = { daily: ['dia', 'dias'], weekly: ['semana', 'semanas'], monthly
 /**
  * ocorrencia: visita expandida (ao abrir a partir do planeamento)
  * intervencao: linha da série
- * nova: { inicio, jardim_id?, equipa_id? } para criar
+ * nova: { inicio, jardim_id?, equipa_id?, duracao_min?, pessoas?, viatura_id?, notas? } para criar (também ao copiar)
+ * mover: { inicio, equipa_id? } quando a visita foi arrastada no planeamento
+ * aoCopiar(dados): abre uma visita nova com os dados desta
  */
-export default function EditorIntervencao({ ocorrencia, intervencao, excecao, nova, aoFechar }) {
+export default function EditorIntervencao({ ocorrencia, intervencao, excecao, nova, mover, aoFechar, aoCopiar }) {
   const ref = useReferencias();
-  const base = ocorrencia || { inicio: deLocal(nova.inicio), duracao_min: 120, equipa_id: nova.equipa_id || null, jardim_id: nova.jardim_id || null, pessoas: [], viatura_id: null, notas: '' };
+  const orig = ocorrencia || { inicio: deLocal(nova.inicio), duracao_min: nova.duracao_min || 120, equipa_id: nova.equipa_id || null, jardim_id: nova.jardim_id || null, pessoas: nova.pessoas || [], viatura_id: nova.viatura_id || null, notas: nova.notas || '' };
+  const base = mover ? { ...orig, inicio: mover.inicio, equipa_id: mover.equipa_id !== undefined ? mover.equipa_id : orig.equipa_id } : orig;
   const serie = intervencao || null;
   const ehSerie = !!(serie && serie.rrule);
 
@@ -77,12 +81,14 @@ export default function EditorIntervencao({ ocorrencia, intervencao, excecao, no
       if ((jardimEscolhido.morada || null) !== m) {
         const { error } = await supabase.from('mnt_jardins').update({ morada: m }).eq('id', jardimEscolhido.id);
         if (error) throw error;
+        if (m) await localizarJardim(jardimEscolhido, m);
         await ref.recarregar();
       }
       return jardimEscolhido.id;
     }
     const { data: j, error } = await supabase.from('mnt_jardins').insert({ nome: jardimNome.trim(), equipa_habitual_id: equipa, morada: m }).select().single();
     if (error) throw error;
+    if (m) await localizarJardim(j, m);
     return j.id;
   }
 
@@ -165,6 +171,12 @@ export default function EditorIntervencao({ ocorrencia, intervencao, excecao, no
   }
 
   const regraMudou = ehSerie && rrule !== serie.rrule;
+
+  // ao arrastar uma visita, pergunta logo a que visitas se aplica
+  useEffect(() => { if (mover) guardar(); }, []);
+  function copiar() {
+    aoCopiar({ inicio: paraLocal(inicio), jardim_id: jardimEscolhido?.id || null, equipa_id: equipa, duracao_min: duracao, pessoas, viatura_id: viatura || null, notas });
+  }
 
   return (
     <div className="veu" role="dialog" aria-modal="true" aria-label="Intervenção" onKeyDown={(e) => e.key === 'Escape' && !ambito && aoFechar(false)}>
@@ -307,8 +319,10 @@ export default function EditorIntervencao({ ocorrencia, intervencao, excecao, no
         )}
 
         {erro && <div className="erro-caixa" role="alert">{erro}</div>}
+        {mover && <div className="aviso-caixa">A visita foi arrastada para {dataLonga(deLocal(data))} às {hIni}{mover.equipa_id !== undefined && mover.equipa_id !== orig.equipa_id ? ', equipa ' + (ref.equipa[equipa]?.nome || 'sem equipa') : ''}. Confirma ou ajusta antes de guardar.</div>}
         <div className="acoes" style={{ justifyContent: 'flex-end' }}>
           {serie && <button className="btn perigo" onClick={cancelarVisita} disabled={a}>Cancelar visita…</button>}
+          {aoCopiar && jardimNome.trim() && <button className="btn" onClick={copiar} disabled={a} title="Abre uma visita nova com o mesmo jardim, equipa, pessoas e horário">Copiar para outro dia…</button>}
           <button className="btn" onClick={() => aoFechar(false)} disabled={a}>Voltar</button>
           <button className="btn prim" onClick={guardar} disabled={a}>{a ? 'A guardar…' : 'Guardar'}</button>
         </div>

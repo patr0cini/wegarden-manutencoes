@@ -370,3 +370,35 @@ input.btn { font-weight: 400; }
 .barra-botao { display: inline-flex; align-items: center; gap: 6px; }
 .barra-botao .contador { margin-left: 2px; }
 .al-abrir { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+/* sobreposições, arrastar, carga */
+.bloco.sobre { box-shadow: 0 0 0 2px #C0392B, 0 1px 2px rgba(0,0,0,.15); }
+.bloco[draggable=true] { cursor: grab; }
+.hcol.alvo { background: rgba(145,176,62,.12); }
+table.carga th, table.carga td { text-align: left; vertical-align: top; }
+table.carga th.hoje { background: var(--erva); }
+table.carga .fer { color: var(--erro); font-weight: 600; font-size: 11px; text-transform: none; letter-spacing: 0; }
+.carga-cel { min-width: 104px; }
+.carga-num { font-weight: 700; font-size: 15px; }
+.carga-num span { font-weight: 400; color: var(--grafite); font-size: 12px; }
+.carga-barra { height: 6px; border-radius: 3px; background: #EEF1E6; margin-top: 4px; overflow: hidden; }
+.carga-barra span { display: block; height: 100%; background: #6FA33A; }
+.carga-cel.cheio .carga-barra span { background: #E0A526; }
+.carga-cel.acima .carga-barra span { background: #C0392B; }
+.carga-cel.acima .carga-num { color: #A93226; }
+.carga-cel.vazio { color: var(--grafite); }
+.carga-aus { font-size: 11px; color: #8A5A00; margin-top: 2px; }
+.mapa-visitas { height: 520px; border-radius: 12px; border: 1px solid var(--linha); z-index: 0; }
+@media (max-width: 760px) { .mapa-visitas { height: 60vh; } }
+.pino-wrap { background: none; border: 0; }
+.pino { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--cor); color: #fff; font: 700 13px/1 inherit; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.pino.feita { opacity: .55; }
+.pino.falta { box-shadow: 0 0 0 3px #FFD27A, 0 1px 4px rgba(0,0,0,.35); }
+.btn.pequeno { padding: 3px 10px; font-size: 13px; }
+.procura { position: relative; margin: 0 0 10px; }
+.procura input { width: 100%; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2); color: #fff; border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 14px; }
+.procura input::placeholder { color: rgba(255,255,255,.6); }
+.procura-lista { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 50; list-style: none; margin: 0; padding: 4px; background: #fff; color: var(--grafite-escuro, #222); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); max-height: 60vh; overflow: auto; }
+.procura-lista li { padding: 7px 9px; border-radius: 7px; cursor: pointer; display: flex; flex-direction: column; font-size: 14px; color: #1f2a1a; }
+.procura-lista li small { color: #667; font-size: 12px; }
+.procura-lista li.sel { background: var(--erva, #EEF4DF); }
+.procura-lista li.vazio { color: #778; cursor: default; }

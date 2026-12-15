@@ -31,6 +31,7 @@ export function ReferenciasProvider({ children }) {
       viatura: porId(dados.viaturas),
       cliente: porId(dados.clientes),
       feriadoSet: new Set(dados.feriados.map((f) => f.data)),
+      feriadoNacionalSet: new Set(dados.feriados.filter((f) => !f.concelho).map((f) => f.data)),
       feriadoNome: Object.fromEntries(dados.feriados.map((f) => [f.data, f.nome])),
       recarregar: carregar,
     };
