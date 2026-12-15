@@ -60,10 +60,11 @@ const ex = [
 const comEx = expandir([jm], ex, new Set(), de, deLocal('2027-01-20'));
 assert.deepEqual(comEx.map((v) => v.inicio.toISOString().slice(0, 16)), ['2026-12-10T08:15', '2027-01-08T09:00']);
 
-// saltar feriados
+// feriados: a visita fica no próprio dia, mesmo com a opção antiga ligada
 const fer = new Set(['2026-12-25']);
 const mv = expandir([{ ...porSerie['2149236315'], saltar_feriados: true }], [], fer, deLocal('2026-12-21'), deLocal('2026-12-29'));
-assert.deepEqual(mv.map((v) => v.inicio.toISOString().slice(0, 10)), ['2026-12-21', '2026-12-28', '2026-12-28']);
+assert.ok(mv.some((v) => v.inicio.toISOString().slice(0, 10) === '2026-12-25'));
+assert.ok(mv.every((v) => !v.movidaFeriado));
 
 // cortar série
 assert.equal(cortarRegra('FREQ=WEEKLY;INTERVAL=2', deLocal('2027-01-07')), 'FREQ=WEEKLY;INTERVAL=2;UNTIL=20270106T235959Z');

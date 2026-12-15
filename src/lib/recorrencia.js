@@ -135,7 +135,8 @@ export function expandir(intervencoes, excecoes, feriados, de, ate) {
       let ini = d;
       let movidaFeriado = null;
       if (e && e.novo_inicio) ini = deLocal(e.novo_inicio);
-      else if (it.saltar_feriados && feriados.has(original)) {
+      // as visitas nunca mudam sozinhas de dia por causa de um feriado: quem decide é o diretor de manutenções
+      else if (false && it.saltar_feriados && feriados.has(original)) {
         const nd = diaUtilSeguinte(d, feriados);
         ini = deLocal(isoDia(nd) + 'T' + hora(d));
         movidaFeriado = original;
@@ -176,7 +177,7 @@ export function proximasDatas(rrule, inicio, feriados, saltar, n = 8) {
   });
   return lista.map((d) => {
     const iso = isoDia(d);
-    if (saltar && feriados.has(iso)) return { data: d, feriado: iso, nova: diaUtilSeguinte(d, feriados) };
+    void saltar;
     return { data: d, feriado: feriados.has(iso) ? iso : null };
   });
 }

@@ -29,7 +29,7 @@ export default function EditorIntervencao({ ocorrencia, intervencao, excecao, no
   const [viatura, setViatura] = useState(base.viatura_id || '');
   const [notas, setNotas] = useState(base.notas || '');
   const [regra, setRegra] = useState(() => lerRegra(serie?.rrule, base.inicio));
-  const [saltar, setSaltar] = useState(!!serie?.saltar_feriados);
+  const saltar = false; // as visitas não mudam sozinhas de dia nos feriados
   const [ambito, setAmbito] = useState(null); // {acao: 'guardar'|'cancelar'}
   const [escolha, setEscolha] = useState('one');
   const [a, setA] = useState(false);
@@ -261,16 +261,13 @@ export default function EditorIntervencao({ ocorrencia, intervencao, excecao, no
                 </div>
               </div>
             )}
-            {regra.freq !== 'none' && (
-              <button type="button" className={'opcao' + (saltar ? ' on' : '')} style={{ textAlign: 'left' }} onClick={() => setSaltar(!saltar)}>{saltar ? '✓ ' : ''}Não marcar em feriados (passa para o dia útil seguinte)</button>
-            )}
             {inicio && <div className="resumo">{resumoRegra(regra, inicio)}<div style={{ fontWeight: 400, fontSize: 12, color: 'var(--grafite)', marginTop: 4 }}>Regra: {rrule || 'sem repetição'}</div></div>}
             <div className="campo">
               <span className="etq">Próximas visitas</span>
               <ol className="datas">
                 {previa.map((p) => (
                   <li key={isoDia(p.data)} className={p.feriado ? 'fer' : ''}>
-                    {dataLonga(p.data)}{p.nova ? ' → ' + DIAS_CURTOS[diaSemana(p.nova)] + ' ' + p.nova.getUTCDate() : ''}{p.feriado ? ' · ' + (ref.feriadoNome[p.feriado] || 'feriado') : ''}
+                    {dataLonga(p.data)}{p.feriado ? ' · ' + (ref.feriadoNome[p.feriado] || 'feriado') + ' — ver nos Alertas' : ''}
                   </li>
                 ))}
               </ol>

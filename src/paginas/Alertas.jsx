@@ -122,7 +122,7 @@ export default function Alertas() {
       {!alertas ? <p className="mudo">A carregar…</p> : (
         <>
           <div className={alertas.porTratar ? 'aviso-caixa' : 'ok-caixa'}>
-            {alertas.porTratar ? <><strong>{alertas.porTratar} {alertas.porTratar > 1 ? 'visitas precisam' : 'visita precisa'} de atenção nas próximas {semanas} semanas.</strong> Abre cada visita, troca quem vai ou muda o dia, e guarda só essa visita. Quando a pessoa ausente sai da visita, o alerta desaparece sozinho. Se ficar como está, marca como tratado.</> : 'Nada por tratar nas próximas semanas.'}
+            {alertas.porTratar ? <><strong>{alertas.porTratar} {alertas.porTratar > 1 ? 'visitas precisam' : 'visita precisa'} de atenção nas próximas {semanas} semanas.</strong> Abre cada visita e decide: troca quem vai, muda o dia ou cancela, e guarda só essa visita. Quando a pessoa ausente sai da visita ou a visita sai do feriado, o alerta desaparece sozinho. Se ficar como está, marca como tratado.</> : 'Nada por tratar nas próximas semanas.'}
           </div>
 
           <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -167,12 +167,12 @@ export default function Alertas() {
                         : <strong>{DIAS_CURTOS[diaSemana(deLocal(f.data))]} {dataCurta(deLocal(f.data))}{ano} · {f.nome}</strong>}
                       <div className="mudo">
                         {!f.visitas.length ? (fds ? 'Calha ao fim de semana; não há visitas marcadas.' : 'Não há visitas marcadas neste dia.')
-                          : `${f.visitas.filter((x) => x.motivo === 'movida').length} passam para o dia útil seguinte · ${f.visitas.filter((x) => x.motivo === 'no_feriado').length} ficam marcadas no feriado`}
+                          : `${f.visitas.length} ${f.visitas.length > 1 ? 'visitas marcadas' : 'visita marcada'} neste feriado: o diretor de manutenções decide se se mantém, muda de dia ou se cancela`}
                       </div>
                     </div>
                     {porTratar.length > 1 && <button className="btn peq" onClick={() => marcar(porTratar.map((x) => x.chave), true)}>Marcar todas como tratadas</button>}
                   </div>
-                  {aberto && l.map((x) => <Linha key={x.chave} x={x} extra={x.motivo === 'movida' ? 'passa para este dia por causa do feriado' : 'marcada no próprio feriado'} />)}
+                  {aberto && l.map((x) => <Linha key={x.chave} x={x} extra="marcada no feriado" />)}
                 </div>
               );
             })}
