@@ -24,17 +24,18 @@ export function useAlertas(semanas = 8, feriadosDoAno = false) {
   const ate = feriadosDoAno && fimFer > ateJanela ? fimFer : ateJanela;
   const carregar = useCallback(async () => {
     const desdeReg = isoDia(somaDias(de, -30)) > ARRANQUE ? isoDia(somaDias(de, -30)) : ARRANQUE;
-    const [it, ex, tr, rg, hi] = await Promise.all([
+    const [it, ex, tr, rg, hi, av] = await Promise.all([
       supabase.from('mnt_intervencoes').select('*').eq('ativa', true),
       supabase.from('mnt_excecoes').select('*').gte('data_original', isoDia(somaDias(de, -51))).lte('data_original', isoDia(somaDias(ate, 21))),
       supabase.from('mnt_alertas_tratados').select('chave'),
       supabase.from('mnt_registos').select('id, jardim_id, data, intervencao_id, data_prevista').gte('data', desdeReg),
       supabase.rpc('mnt_horas_ideais'),
+      ref.veValores ? supabase.from('mnt_avisos').select('*').gte('criado_em', new Date(Date.now() - 120 * 864e5).toISOString()).order('criado_em', { ascending: false }) : Promise.resolve({ data: [] }),
     ]);
     const e = [it, ex].find((r) => r.error);
     if (e) { setErro(e.error.message); return; }
-    setDados({ intervencoes: it.data, excecoes: ex.data, tratados: new Set((tr.data || []).map((x) => x.chave)), registos: rg.data || [], avencas: hi.data || [], desdeReg });
-  }, [semanas, feriadosDoAno]);
+    setDados({ intervencoes: it.data, excecoes: ex.data, tratados: new Set((tr.data || []).map((x) => x.chave)), registos: rg.data || [], avencas: hi.data || [], avisos: av.data || [], desdeReg });
+  }, [semanas, feriadosDoAno, ref.veValores]);
   useEffect(() => { carregar(); }, [carregar, ref.ausencias]);
 
   const alertas = useMemo(() => {
@@ -47,6 +48,8 @@ export function useAlertas(semanas = 8, feriadosDoAno = false) {
     const passadas = dados.desdeReg < isoDia(de) ? expandir(dados.intervencoes, dados.excecoes, ref.feriadoSet, deLocal(dados.desdeReg), de) : [];
     r.outros = outrosAlertas({ passadas, futuras: janela, registos: dados.registos, avencas: dados.avencas, jardins: ref.jardins, tratados: dados.tratados, pessoas: ref.pessoas, hoje: de });
     r.porTratar += r.outros.porTratar;
+    r.avisos = (dados.avisos || []).map((a) => ({ a, chave: 'aviso|' + a.id, tratado: dados.tratados.has('aviso|' + a.id) }));
+    r.porTratar += r.avisos.filter((x) => !x.tratado).length;
     if (ate > ateJanela) {
       const longe = calcularAlertas({ ...comuns, visitas: todas.filter((v) => v.inicio >= ateJanela), ausencias: [] });
       for (const f of longe.feriados) {
@@ -136,6 +139,8 @@ export default function Alertas() {
           <div className={alertas.porTratar ? 'aviso-caixa' : 'ok-caixa'}>
             {alertas.porTratar ? <><strong>{alertas.porTratar} {alertas.porTratar > 1 ? 'visitas precisam' : 'visita precisa'} de atenção nas próximas {semanas} semanas.</strong> Abre cada visita e decide: troca quem vai, muda o dia ou cancela, e guarda só essa visita. Quando a pessoa ausente sai da visita ou a visita sai do feriado, o alerta desaparece sozinho. Se ficar como está, marca como tratado.</> : 'Nada por tratar nas próximas semanas.'}
           </div>
+
+          <AvisosPropostas lista={filtrar(alertas.avisos || [])} total={(alertas.avisos || []).length} marcar={marcar} />
 
           <OutrosAlertas o={alertas.outros} filtrar={filtrar} Linha={Linha} marcar={marcar} ref_={ref} desdeReg={dados?.desdeReg} />
 
@@ -249,6 +254,33 @@ function OutrosAlertas({ o, filtrar, Linha, marcar, ref_, desdeReg }) {
       <Grupo titulo="Com visitas e sem avença" lista={o.semAvenca} ajuda="Têm visitas planeadas mas nenhuma avença em vigor (os contratos ficam de fora).">
         {(x) => <Jardim key={x.chave} x={x} texto="sem avença em vigor" />}
       </Grupo>
+    </section>
+  );
+}
+
+// propostas adjudicadas pelo diretor: a direção e o escritório veem aqui o que foi criado
+function AvisosPropostas({ lista, total, marcar }) {
+  const ref = useReferencias();
+  if (!ref.veValores || !total) return null;
+  const quando = (d) => new Date(d).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' });
+  return (
+    <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <h2>Propostas adjudicadas</h2>
+      <p className="mudo" style={{ margin: '0 0 6px' }}>Quando o diretor de manutenções marca uma proposta como adjudicada, a plataforma cria o cliente, o jardim e a avença. Confirma os dados e completa a ficha do jardim; depois marca como visto.</p>
+      {!lista.length && <p className="mudo" style={{ margin: 0 }}>Nada por ver.</p>}
+      {lista.map(({ a, chave, tratado }) => (
+        <div key={chave} className={'aviso-orc' + (tratado ? ' tratado' : '')}>
+          <div>
+            <strong>{a.titulo}</strong>
+            <p>{a.texto}</p>
+            <small className="mudo">{quando(a.criado_em)}{a.criado_por ? ' · ' + a.criado_por : ''}</small>
+          </div>
+          <span className="al-acoes">
+            {a.jardim_id && ref.jardim[a.jardim_id] && <a className="btn peq" href={'#/jardins/' + a.jardim_id}>Abrir o jardim</a>}
+            <label className="al-tratado"><input type="checkbox" checked={tratado} onChange={(e) => marcar([chave], e.target.checked)} /> Visto</label>
+          </span>
+        </div>
+      ))}
     </section>
   );
 }

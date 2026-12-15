@@ -12,6 +12,7 @@ import Acessos from './paginas/Acessos.jsx';
 import EquipaLink from './paginas/EquipaLink.jsx';
 import Lucro from './paginas/Lucro.jsx';
 import Alertas, { ContadorAlertas } from './paginas/Alertas.jsx';
+import Orcamentos from './paginas/Orcamentos.jsx';
 import Historico from './paginas/Historico.jsx';
 import Relatorio from './paginas/Relatorio.jsx';
 import ProcuraRapida from './componentes/ProcuraRapida.jsx';
@@ -34,7 +35,7 @@ function Interno({ rota }) {
   const [erro, setErro] = useState(null);
   const [menuAberto, setMenuAberto] = useState(false);
   useEffect(() => setMenuAberto(false), [rota]);
-  useEffect(() => { if (verComo && !['/', ''].includes(rota) && ((verComo !== 'direcao' && (rota.startsWith('/acessos') || rota.startsWith('/historico'))) || (verComo === 'diretor_manutencoes' && rota.startsWith('/lucro')))) location.hash = '#/'; }, [verComo, rota]);
+  useEffect(() => { if (verComo && !['/', ''].includes(rota) && ((verComo !== 'direcao' && (rota.startsWith('/acessos') || rota.startsWith('/historico'))) || (verComo === 'diretor_manutencoes' && rota.startsWith('/lucro')) || (verComo === 'escritorio' && rota.startsWith('/orcamentos')))) location.hash = '#/'; }, [verComo, rota]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSessao(data.session));
@@ -75,6 +76,8 @@ function Interno({ rota }) {
   ];
   const veValores = papel === 'direcao' || papel === 'escritorio';
   if (veValores) menu.splice(4, 0, ['/lucro', 'Avenças e lucro']);
+  const veOrcamentos = papel === 'direcao' || papel === 'diretor_manutencoes';
+  if (veOrcamentos) menu.push(['/orcamentos', 'Orçamentos']);
   if (papel === 'direcao') menu.push(['/historico', 'Histórico'], ['/acessos', 'Acessos']);
   const ativo = (c) => (c === '/' ? rota === '/' || rota.startsWith('/planeamento') : rota.startsWith(c) || (c === '/jardins' && rota.startsWith('/relatorio')));
 
@@ -88,6 +91,7 @@ function Interno({ rota }) {
   else if (rota.startsWith('/acessos') && papel === 'direcao') pagina = <Acessos />;
   else if (rota.startsWith('/historico') && papel === 'direcao') pagina = <Historico />;
   else if (rota.startsWith('/lucro') && veValores) pagina = <Lucro />;
+  else if (rota.startsWith('/orcamentos') && veOrcamentos) pagina = <Orcamentos verComo={papel !== papelReal ? papel : ''} />;
 
   const atual = menu.find(([c]) => ativo(c))?.[1] || '';
   return (
@@ -117,7 +121,7 @@ function Interno({ rota }) {
             <button onClick={() => supabase.auth.signOut()}>Sair</button>
           </div>
         </nav>
-        <main className="conteudo">
+        <main className={'conteudo' + (rota.startsWith('/orcamentos') ? ' conteudo-orc' : '')}>
           {papel !== papelReal && (
             <div className="aviso-caixa ver-como-faixa nao-imprimir">
               <span>Estás a ver a plataforma como <strong>{NOMES_PAPEL[papel]}</strong>: o menu, as páginas e os botões são os desse perfil. O que alterares fica mesmo gravado.</span>
