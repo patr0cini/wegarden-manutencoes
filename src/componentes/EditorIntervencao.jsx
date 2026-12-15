@@ -1,4 +1,5 @@
 import { localizarJardim } from '../lib/geo.js';
+import { EditorAvaliacao } from './Avaliacao.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { supabase, mensagemErro } from '../lib/supabase.js';
 import { useReferencias } from '../lib/referencias.jsx';
@@ -34,6 +35,8 @@ export default function EditorIntervencao({ ocorrencia, intervencao, excecao, no
   const [notas, setNotas] = useState(base.notas || '');
   const [regra, setRegra] = useState(() => lerRegra(serie?.rrule, base.inicio));
   const saltar = false; // as visitas não mudam sozinhas de dia nos feriados
+  const [avaliar, setAvaliar] = useState(false);
+  const [avaliada, setAvaliada] = useState(false);
   const [ambito, setAmbito] = useState(null); // {acao: 'guardar'|'cancelar'}
   const [escolha, setEscolha] = useState('one');
   const [a, setA] = useState(false);
@@ -179,7 +182,7 @@ export default function EditorIntervencao({ ocorrencia, intervencao, excecao, no
   }
 
   return (
-    <div className="veu" role="dialog" aria-modal="true" aria-label="Intervenção" onKeyDown={(e) => e.key === 'Escape' && !ambito && aoFechar(false)}>
+    <div className="veu" role="dialog" aria-modal="true" aria-label="Intervenção" onKeyDown={(e) => e.key === 'Escape' && !ambito && !avaliar && aoFechar(false)}>
       <div className="janela">
         <div className="topo">
           <div>
@@ -322,12 +325,14 @@ export default function EditorIntervencao({ ocorrencia, intervencao, excecao, no
         {mover && <div className="aviso-caixa">A visita foi arrastada para {dataLonga(deLocal(data))} às {hIni}{mover.equipa_id !== undefined && mover.equipa_id !== orig.equipa_id ? ', equipa ' + (ref.equipa[equipa]?.nome || 'sem equipa') : ''}. Confirma ou ajusta antes de guardar.</div>}
         <div className="acoes" style={{ justifyContent: 'flex-end' }}>
           {serie && <button className="btn perigo" onClick={cancelarVisita} disabled={a}>Cancelar visita…</button>}
+          {jardimEscolhido && <button className="btn" onClick={() => setAvaliar(true)} disabled={a} title="Formulário de avaliação do jardim (diretor de manutenções)">{avaliada ? '✓ Avaliado' : 'Avaliar jardim…'}</button>}
           {aoCopiar && jardimNome.trim() && <button className="btn" onClick={copiar} disabled={a} title="Abre uma visita nova com o mesmo jardim, equipa, pessoas e horário">Copiar para outro dia…</button>}
           <button className="btn" onClick={() => aoFechar(false)} disabled={a}>Voltar</button>
           <button className="btn prim" onClick={guardar} disabled={a}>{a ? 'A guardar…' : 'Guardar'}</button>
         </div>
       </div>
 
+      {avaliar && <EditorAvaliacao jardimId={jardimEscolhido.id} avaliacao={null} aoFechar={(ok) => { setAvaliar(false); if (ok) setAvaliada(true); }} />}
       {ambito && (
         <div className="veu" style={{ alignItems: 'center' }}>
           <div className="janela peq" role="dialog" aria-modal="true">

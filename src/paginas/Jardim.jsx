@@ -7,6 +7,8 @@ import EditorRegisto from '../componentes/EditorRegisto.jsx';
 import { ListaIndicacoes } from '../componentes/ListaIndicacoes.jsx';
 import { localizarJardim } from '../lib/geo.js';
 import { urlFotoRegisto, momentoFoto } from '../lib/fotosRegisto.js';
+import { ListaAvaliacoes } from '../componentes/Avaliacao.jsx';
+import PlanoAnual from '../componentes/PlanoAnual.jsx';
 import ListaHistorico from '../componentes/Historico.jsx';
 
 export default function Jardim({ id }) {
@@ -64,6 +66,7 @@ export default function Jardim({ id }) {
     <>
       <div className="topo">
         <div><div className="sobre"><a href="#/jardins">Clientes e jardins</a> › Ficha</div><h1>{j.nome}</h1></div>
+        <div className="acoes"><a className="btn" href={'#/relatorio/' + id}>Relatório mensal para o cliente</a></div>
       </div>
       <div className="colunas" style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
         <section className="cartao" style={{ flex: '1 1 360px', display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -116,6 +119,12 @@ export default function Jardim({ id }) {
           <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <h2>Indicações às equipas</h2>
             <ListaIndicacoes jardimId={id} compacta />
+          </section>
+          <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <ListaAvaliacoes jardimId={id} />
+          </section>
+          <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <PlanoAnual jardimId={id} />
           </section>
           <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <h2>Histórico de visitas</h2>

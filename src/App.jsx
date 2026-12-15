@@ -13,6 +13,7 @@ import EquipaLink from './paginas/EquipaLink.jsx';
 import Lucro from './paginas/Lucro.jsx';
 import Alertas, { ContadorAlertas } from './paginas/Alertas.jsx';
 import Historico from './paginas/Historico.jsx';
+import Relatorio from './paginas/Relatorio.jsx';
 import ProcuraRapida from './componentes/ProcuraRapida.jsx';
 
 const NOMES_PAPEL = { direcao: 'Direção', escritorio: 'Escritório', diretor_manutencoes: 'Diretor de manutenções' };
@@ -41,6 +42,7 @@ function Interno({ rota }) {
     supabase.rpc('mnt_entrar').then(({ data, error }) => {
       if (error) setErro(mensagemErro(error));
       setPapel(data || null);
+      if (data) supabase.rpc('mnt_gerar_plano_anual').then(() => {});
     });
   }, [sessao?.user?.id]);
 
@@ -69,10 +71,11 @@ function Interno({ rota }) {
   const veValores = papel === 'direcao' || papel === 'escritorio';
   if (veValores) menu.splice(4, 0, ['/lucro', 'Avenças e lucro']);
   if (papel === 'direcao') menu.push(['/historico', 'Histórico'], ['/acessos', 'Acessos']);
-  const ativo = (c) => (c === '/' ? rota === '/' || rota.startsWith('/planeamento') : rota.startsWith(c));
+  const ativo = (c) => (c === '/' ? rota === '/' || rota.startsWith('/planeamento') : rota.startsWith(c) || (c === '/jardins' && rota.startsWith('/relatorio')));
 
   let pagina = <Planeamento />;
-  if (rota.startsWith('/jardins/')) pagina = <Jardim id={rota.split('/')[2]} />;
+  if (rota.startsWith('/relatorio/')) pagina = <Relatorio key={rota} jardimId={rota.split('/')[2]} mes={rota.split('/')[3]} />;
+  else if (rota.startsWith('/jardins/')) pagina = <Jardim id={rota.split('/')[2]} />;
   else if (rota.startsWith('/jardins')) pagina = <Jardins />;
   else if (rota.startsWith('/equipas')) pagina = <Equipas />;
   else if (rota.startsWith('/registos')) pagina = <Registos />;
