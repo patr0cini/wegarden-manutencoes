@@ -113,6 +113,7 @@ const downloads={async save({filename,data}){
 window.claude={use:async n=>({db,assets,downloads})[n]||null};
 
 (async()=>{
+  if(document.readyState==='loading')await new Promise(r=>document.addEventListener('DOMContentLoaded',r,{once:true}));
   try{
     if(!token()){porta('A sessão terminou. <a href="./#/orcamentos" target="_top">Entrar outra vez</a>.');return}
     const papel=await api('/rest/v1/rpc/mnt_papel',{method:'POST',body:'{}'});
