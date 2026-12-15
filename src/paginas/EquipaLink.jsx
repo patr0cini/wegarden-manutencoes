@@ -267,14 +267,14 @@ function CaixaIndicacao({ i, verFoto }) {
     <div className="tel-ind">
       <span className="etq">{i.tipo === 'recorrente' ? 'Em todas as visitas' : i.tipo === 'pontual' ? 'Só neste dia' : 'Indicação'}{i.autor_nome ? ' · ' + i.autor_nome : ''}</span>
       <h4>{i.titulo}</h4>
-      {i.texto && <p>{i.texto}</p>}
-      {i.fotos?.length > 0 && (
-        <div className="fotos">{i.fotos.map((c) => <button key={c} onClick={() => verFoto(urlFoto(c))} style={{ padding: 0, border: 0, background: 'none' }} aria-label="Ver fotografia"><img src={urlFoto(c)} alt="" /></button>)}</div>
-      )}
       {i.tarefas?.length > 0 && (
         <ul className="ind-tarefas">
           {i.tarefas.map((t) => <li key={t.id} className={t.feita_em ? 'on' : ''}><span className="caixa">{t.feita_em ? '✓' : ''}</span>{t.texto}</li>)}
         </ul>
+      )}
+      {i.texto && <p><strong>Notas:</strong> {i.texto}</p>}
+      {i.fotos?.length > 0 && (
+        <div className="fotos">{i.fotos.map((c) => <button key={c} onClick={() => verFoto(urlFoto(c))} style={{ padding: 0, border: 0, background: 'none' }} aria-label="Ver fotografia"><img src={urlFoto(c)} alt="" /></button>)}</div>
       )}
     </div>
   );
@@ -420,13 +420,13 @@ function Registar({ d, form, jardim, pessoa, token, pres, presDe, teste, aoFecha
           <div key={i.id} className="tel-ind">
             <span className="etq">{i.tipo === 'recorrente' ? 'Em todas as visitas' : i.tipo === 'pontual' ? 'Só neste dia' : 'Indicação'}{i.autor_nome ? ' · ' + i.autor_nome : ''}</span>
             <h4>{i.titulo}</h4>
-            {i.texto && <p>{i.texto}</p>}
-            {i.fotos?.length > 0 && <div className="fotos">{i.fotos.map((c) => <button key={c} onClick={() => setFoto(urlFoto(c))} style={{ padding: 0, border: 0, background: 'none' }} aria-label="Ver fotografia"><img src={urlFoto(c)} alt="" /></button>)}</div>}
             {i.tarefas.length > 0
               ? i.tarefas.map((t) => t.feita_em
                 ? <div key={t.id} className="tarefa-tel feita"><span className="caixa on">✓</span>{t.texto}</div>
                 : <button key={t.id} className={'tarefa-tel' + (tarefas.includes(t.id) ? ' on' : '')} onClick={() => alterna(tarefas, setTarefas, t.id)} aria-pressed={tarefas.includes(t.id)}><span className={'caixa' + (tarefas.includes(t.id) ? ' on' : '')}>{tarefas.includes(t.id) ? '✓' : ''}</span>{t.texto}</button>)
               : <button className={'tarefa-tel' + (cumpridas.includes(i.id) ? ' on' : '')} onClick={() => alterna(cumpridas, setCumpridas, i.id)} aria-pressed={cumpridas.includes(i.id)}><span className={'caixa' + (cumpridas.includes(i.id) ? ' on' : '')}>{cumpridas.includes(i.id) ? '✓' : ''}</span>Feito</button>}
+            {i.texto && <p><strong>Notas:</strong> {i.texto}</p>}
+            {i.fotos?.length > 0 && <div className="fotos">{i.fotos.map((c) => <button key={c} onClick={() => setFoto(urlFoto(c))} style={{ padding: 0, border: 0, background: 'none' }} aria-label="Ver fotografia"><img src={urlFoto(c)} alt="" /></button>)}</div>}
           </div>
         ))}
         <div className="campo">

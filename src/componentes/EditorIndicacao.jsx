@@ -168,26 +168,6 @@ export default function EditorIndicacao({ indicacao, jardimId, dia, aoFechar }) 
             <input id="it" value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={120} placeholder="Ex.: Podar a sebe da entrada e limpar o canteiro norte" />
           </div>
           <div className="campo">
-            <label className="etq" htmlFor="ix">Indicações</label>
-            <textarea id="ix" value={texto} onChange={(e) => setTexto(e.target.value)} style={{ minHeight: 120 }} placeholder="O que há a fazer, onde, com que cuidados…" />
-          </div>
-          <div className="campo">
-            <span className="etq">Fotografias</span>
-            <div className="fotos">
-              {fotos.map((c) => (
-                <figure key={c} className="foto">
-                  <a href={urlFoto(c)} target="_blank" rel="noreferrer"><img src={urlFoto(c)} alt="Fotografia da indicação" /></a>
-                  <button className="btn peq" onClick={() => tirarFoto(c)} aria-label="Retirar fotografia">×</button>
-                </figure>
-              ))}
-              {Array.from({ length: aEnviar }, (_, k) => <div key={'e' + k} className="foto a-enviar">A enviar…</div>)}
-              <label className="foto juntar">
-                <input type="file" accept="image/*" multiple onChange={(e) => { juntarFotos([...e.target.files]); e.target.value = ''; }} />
-                + Fotografia
-              </label>
-            </div>
-          </div>
-          <div className="campo">
             <span className="etq">Checklist · a equipa marca cada tarefa quando regista a visita</span>
             {tarefas.map((t, k) => (
               <div key={t.id || 'n' + k} className="tarefa-ed">
@@ -208,6 +188,26 @@ export default function EditorIndicacao({ indicacao, jardimId, dia, aoFechar }) 
             <span className="mudo">{tipo === 'recorrente'
               ? 'Em cada visita a equipa marca o que fez; fica o histórico por tarefa. Sem checklist, marca só “Feito”.'
               : 'Sem checklist, a equipa só indica que a indicação foi cumprida. Com checklist, a indicação fecha sozinha quando todas as tarefas estiverem feitas.'}</span>
+          </div>
+          <div className="campo">
+            <label className="etq" htmlFor="ix">Notas</label>
+            <textarea id="ix" value={texto} onChange={(e) => setTexto(e.target.value)} style={{ minHeight: 120 }} placeholder="O que há a fazer, onde, com que cuidados…" />
+          </div>
+          <div className="campo">
+            <span className="etq">Fotografias</span>
+            <div className="fotos">
+              {fotos.map((c) => (
+                <figure key={c} className="foto">
+                  <a href={urlFoto(c)} target="_blank" rel="noreferrer"><img src={urlFoto(c)} alt="Fotografia da indicação" /></a>
+                  <button className="btn peq" onClick={() => tirarFoto(c)} aria-label="Retirar fotografia">×</button>
+                </figure>
+              ))}
+              {Array.from({ length: aEnviar }, (_, k) => <div key={'e' + k} className="foto a-enviar">A enviar…</div>)}
+              <label className="foto juntar">
+                <input type="file" accept="image/*" multiple onChange={(e) => { juntarFotos([...e.target.files]); e.target.value = ''; }} />
+                + Fotografia
+              </label>
+            </div>
           </div>
         </section>
         {erro && <div className="erro-caixa" role="alert">{erro}</div>}

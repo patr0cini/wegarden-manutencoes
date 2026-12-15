@@ -59,16 +59,16 @@ export function ListaIndicacoes({ jardimId, compacta, soAbertas, dia }) {
               </div>
               <span className={'pilula tipo-' + (i.tipo || 'ate_feita')}>{TIPOS[i.tipo || 'ate_feita'].nome}{i.tipo === 'pontual' ? ' · ' + dataCurta(deLocal(i.a_partir_de)) : ''}{i.tipo === 'recorrente' && i.ate ? ' · até ' + dataCurta(deLocal(i.ate)) : ''}</span>
               <h3>{i.titulo}</h3>
-              {i.texto && <p className="ind-texto">{i.texto}</p>}
-              {i.fotos?.length > 0 && (
-                <div className="fotos mini">{i.fotos.slice(0, 4).map((c) => <img key={c} src={urlFoto(c)} alt="" />)}{i.fotos.length > 4 && <span className="mudo">+{i.fotos.length - 4}</span>}</div>
-              )}
               {t.length > 0 && (
                 <ul className="ind-tarefas">
                   {t.map((x) => i.tipo === 'recorrente'
                     ? <li key={x.id}><span className="caixa" />{x.texto}</li>
                     : <li key={x.id} className={x.feita_em ? 'on' : ''}><span className="caixa">{x.feita_em ? '✓' : ''}</span>{x.texto}{x.feita_em && <span className="mudo"> · {dataCurta(deLocal(x.feita_em.slice(0, 10)))}{ref.equipa[x.equipa_id] ? ', ' + ref.equipa[x.equipa_id].nome : ''}</span>}</li>)}
                 </ul>
+              )}
+              {i.texto && <p className="ind-texto"><strong>Notas:</strong> {i.texto}</p>}
+              {i.fotos?.length > 0 && (
+                <div className="fotos mini">{i.fotos.slice(0, 4).map((c) => <img key={c} src={urlFoto(c)} alt="" />)}{i.fotos.length > 4 && <span className="mudo">+{i.fotos.length - 4}</span>}</div>
               )}
               <span className={'pilula' + (i.estado === 'aberta' && progresso(i, isoDia(hojeLisboa())) !== 'Não cumprida no dia' ? '' : ' aviso')}>{progresso(i, isoDia(hojeLisboa()))}</span>
             </button>
