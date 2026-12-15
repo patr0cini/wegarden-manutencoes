@@ -481,3 +481,6 @@ table.carga .fer { color: var(--erro); font-weight: 600; font-size: 11px; text-t
   html, body, .app, .conteudo { background: #fff !important; }
 }
 @media (max-width: 760px) { .relatorio { padding: 18px; } .rel-cab { flex-direction: column; align-items: flex-start; gap: 10px; } .rel-fotos { grid-template-columns: repeat(2, 1fr); } }
+.teste-res { background: #fff; border: 2px dashed #91B03E; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.teste-res h3 { margin: 0; font-size: 17px; }
+.teste-res ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }

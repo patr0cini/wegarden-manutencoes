@@ -4,6 +4,27 @@ import { expandir } from '../lib/recorrencia.js';
 import { hojeLisboa, somaDias, isoDia, hora, deLocal, DIAS_CURTOS, diaSemana, dataLonga, agoraLisboa } from '../lib/datas.js';
 import { urlFoto, indicacoesDaVisita, TIPOS } from '../lib/indicacoes.js';
 import { pastaEquipa, enviarFotoRegisto, urlFotoRegisto } from '../lib/fotosRegisto.js';
+import { distanciaKm } from '../lib/geo.js';
+
+// link de teste (#/e/teste): dados inventados, nada vai para a base de dados
+const ERICEIRA = { lat: 38.9629, lng: -9.4153 };
+function dadosTeste() {
+  const hoje = isoDia(hojeLisboa());
+  const eq = 'eq-teste';
+  const vis = (id, jid, h, dur) => ({ id, jardim_id: jid, equipa_id: eq, inicio: `${hoje}T${h}:00`, duracao_min: dur, rrule: null, pessoas: [], viatura_id: null, notas: null, ativa: true, saltar_feriados: false });
+  return {
+    teste: true,
+    equipa: { id: eq, nome: 'Teste', cor: '#91B03E', chefe: 'Chefe de teste', chefe_id: 'p1' },
+    pessoas: [{ id: 'p1', nome: 'Chefe de teste', equipa_id: eq }, { id: 'p2', nome: 'Trabalhador A', equipa_id: eq }, { id: 'p3', nome: 'Trabalhador B', equipa_id: eq }],
+    viaturas: [],
+    jardins: [
+      { id: 'j1', nome: 'Jardim de teste · Ericeira', morada: 'Praça da República, Ericeira', plano_url: null, ...ERICEIRA },
+      { id: 'j2', nome: 'Jardim de teste · onde estiveres', morada: null, plano_url: null, lat: null, lng: null },
+    ],
+    intervencoes: [vis('i1', 'j1', '08:30', 180), vis('i2', 'j2', '14:00', 150)],
+    excecoes: [], feriados: [], registos: [], ausencias: [], indicacoes: [], presencas: [],
+  };
+}
 
 const TRABALHOS = ['Corte de relva', 'Mondas', 'Podas', 'Rega', 'Limpeza', 'Sopro de folhas', 'Fertilização', 'Tratamento', 'Plantação', 'Sebes', 'Outro'];
 const FILA = 'wgm_fila_registos';
@@ -25,7 +46,7 @@ const lisboa = (iso) => new Date(new Date(iso).toLocaleString('sv-SE', { timeZon
 function posicao() {
   return new Promise((ok) => {
     if (!navigator.geolocation) { ok(null); return; }
-    navigator.geolocation.getCurrentPosition((p) => ok(p.coords), () => ok(null), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+    navigator.geolocation.getCurrentPosition((p) => ok(p.coords), () => ok(null), { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
   });
 }
 
@@ -41,10 +62,13 @@ export default function EquipaLink({ token }) {
   const [guardadoEm, setGuardadoEm] = useState(null); // plano visto sem rede
   const [filaPres, setFilaPres] = useState(() => lerJ(FILA_PRES, []));
   const [aMarcar, setAMarcar] = useState(null);
+  const teste = token === 'teste';
+  const [log, setLog] = useState([]); // resultados do modo de teste
 
-  useEffect(() => { try { localStorage.setItem('wgm_link_equipa', token); } catch { /* sem armazenamento */ } }, [token]);
+  useEffect(() => { if (teste) return; try { localStorage.setItem('wgm_link_equipa', token); } catch { /* sem armazenamento */ } }, [token]);
 
   const carregar = useCallback(async () => {
+    if (token === 'teste') { setD((x) => x || dadosTeste()); return; }
     const { data, error } = await supabase.rpc('mnt_link_dados', { p_token: token });
     if (error) {
       const g = lerJ('wgm_plano_' + token, null);
@@ -59,6 +83,7 @@ export default function EquipaLink({ token }) {
 
   // marcações de chegada/saída que ficaram sem rede
   const enviarPres = useCallback(async () => {
+    if (token === 'teste') return;
     const pend = lerJ(FILA_PRES, []);
     if (!pend.length) return;
     const resto = [];
@@ -73,6 +98,7 @@ export default function EquipaLink({ token }) {
 
   // envia registos que ficaram guardados sem rede
   const enviarFila = useCallback(async () => {
+    if (token === 'teste') return;
     const pend = lerFila().filter((x) => x.token === token);
     if (!pend.length) return;
     const resto = lerFila().filter((x) => x.token !== token);
@@ -96,7 +122,21 @@ export default function EquipaLink({ token }) {
     setAMarcar(v.chave + tipo);
     const c = await posicao();
     const args = { p_token: token, p_jardim: v.jardim_id, p_tipo: tipo, p_lat: c?.latitude ?? null, p_lng: c?.longitude ?? null, p_precisao: c ? Math.round(c.accuracy) : null, p_em: new Date().toISOString() };
-    const { data, error } = await supabase.rpc('mnt_link_presenca', args);
+    let data = null;
+    let error = null;
+    if (teste) {
+      // calcula aqui o que o servidor calcularia
+      let j = jardim[v.jardim_id];
+      if (c && j.lat == null) { // o 2.º jardim de teste fica onde marcaste a chegada
+        j = { ...j, lat: c.latitude, lng: c.longitude };
+        setD((x) => ({ ...x, jardins: x.jardins.map((y) => (y.id === j.id ? j : y)) }));
+      }
+      const dist = c && j.lat != null ? Math.round(distanciaKm({ lat: c.latitude, lng: c.longitude }, j) * 1000) : null;
+      data = { em: args.p_em, distancia_m: dist };
+      setLog((l) => [...l, { tipo, jardim: j.nome, em: args.p_em, lat: c?.latitude, lng: c?.longitude, precisao: c ? Math.round(c.accuracy) : null, distancia_m: dist }]);
+    } else {
+      ({ data, error } = await supabase.rpc('mnt_link_presenca', args));
+    }
     setAMarcar(null);
     const local = { jardim_id: v.jardim_id, data: isoDia(agoraLisboa()), tipo, em: args.p_em, distancia_m: data?.distancia_m ?? null, semGps: !c };
     if (error) {
@@ -137,9 +177,15 @@ export default function EquipaLink({ token }) {
   const podeRegistar = dia <= isoDia(hoje);
 
   if (form) {
-    return <Registar d={d} form={form} jardim={jardim} pessoa={pessoa} token={token} pres={presDe(form.jardim_id, form.data)} presDe={presDe}
-      aoFechar={(r) => {
+    return <Registar d={d} form={form} jardim={jardim} pessoa={pessoa} token={token} pres={presDe(form.jardim_id, form.data)} presDe={presDe} teste={teste}
+      aoFechar={(r, p) => {
         setForm(null);
+        if (r === 'teste') {
+          setLog((l) => [...l, { tipo: 'registo', jardim: jardim[p.jardim_id]?.nome, p }]);
+          setD((x) => ({ ...x, registos: [...x.registos, { id: 'r' + Date.now(), jardim_id: p.jardim_id, intervencao_id: p.intervencao_id, data_prevista: p.data_prevista, data: p.data }] }));
+          setAviso('Teste: o registo não foi enviado. Vê em baixo o que teria sido guardado.');
+          return;
+        }
         if (r === 'ok') { setAviso('Visita registada. Obrigado!'); carregar(); }
         if (r === 'fila') { setAviso('Sem rede: o registo ficou guardado no telemóvel e é enviado quando houver ligação.'); setFila(lerFila()); }
       }} />;
@@ -164,7 +210,7 @@ export default function EquipaLink({ token }) {
             );
           })}
         </div>
-        <Instalar />
+        {teste ? <div className="aviso-caixa"><strong>Link de teste.</strong> Os jardins e as pessoas são inventados e nada fica guardado na plataforma. A localização é a verdadeira do teu telemóvel. O 2.º jardim fica no sítio onde carregares em “Cheguei”, para veres a distância a mudar quando te afastares.</div> : <Instalar />}
         {guardadoEm && <div className="aviso-caixa" role="status">Sem rede. Este é o plano guardado no telemóvel em {new Date(guardadoEm).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}. Os registos ficam guardados e seguem quando houver ligação.</div>}
         {aviso && <div className="ok-caixa" role="status">{aviso}</div>}
         {fila.filter((x) => x.token === token).length > 0 && <div className="pilula aviso" style={{ padding: 10 }}>{fila.filter((x) => x.token === token).length} registo(s) à espera de rede</div>}
@@ -208,6 +254,7 @@ export default function EquipaLink({ token }) {
         })}
         {foraPlano.map((r) => <article key={r.id} className="jcard feita"><h3>{jardim[r.jardim_id]?.nome}</h3><div style={{ fontWeight: 700, color: 'var(--verde-escuro)' }}>✓ Registada (fora do plano)</div></article>)}
         {podeRegistar && <button className="btn grande" onClick={() => setForm({ visita: null, jardim_id: '', data: dia })}>+ Visita fora do plano</button>}
+        {teste && <ResultadosTeste log={log} pessoa={pessoa} recomecar={() => { setLog([]); setD(dadosTeste()); setAviso(null); }} />}
       </div>
       {foto && <button className="foto-grande" onClick={() => setFoto(null)} aria-label="Fechar fotografia"><img src={foto} alt="Fotografia da indicação" /></button>}
     </div>
@@ -233,7 +280,7 @@ function CaixaIndicacao({ i, verFoto }) {
   );
 }
 
-function Registar({ d, form, jardim, pessoa, token, pres, presDe, aoFechar }) {
+function Registar({ d, form, jardim, pessoa, token, pres, presDe, teste, aoFechar }) {
   const v = form.visita;
   const fora = new Set((d.ausencias || []).filter((a) => a.de <= form.data && form.data <= a.ate).map((a) => a.pessoa_id));
   const daEquipa = d.pessoas.filter((p) => p.equipa_id === d.equipa.id || (p.equipas_extra || []).includes(d.equipa.id)).map((p) => p.id);
@@ -267,6 +314,7 @@ function Registar({ d, form, jardim, pessoa, token, pres, presDe, aoFechar }) {
 
   async function juntarFotos(ficheiros, momento) {
     if (!ficheiros?.length) return;
+    if (teste) { setFotos((l) => [...l, ...ficheiros.slice(0, 12 - l.length).map((f) => ({ caminho: URL.createObjectURL(f), momento, nome: f.name }))]); return; }
     if (!navigator.onLine) { setErro('Sem rede: as fotografias só se enviam com ligação. Podes registar a visita sem elas.'); return; }
     setErro(null);
     const pasta = await pastaEquipa(token);
@@ -309,6 +357,7 @@ function Registar({ d, form, jardim, pessoa, token, pres, presDe, aoFechar }) {
     };
     if (aEnviarFoto) { setErro('Espera que as fotografias acabem de enviar.'); return; }
     setA(true);
+    if (teste) { aoFechar('teste', { ...p, fotos: fotos.map((f) => f.momento) }); return; }
     const { error } = await supabase.rpc('mnt_link_registar', { p_token: token, p });
     if (error) {
       if (/fetch|network/i.test(error.message) || !navigator.onLine) {
@@ -398,7 +447,7 @@ function Registar({ d, form, jardim, pessoa, token, pres, presDe, aoFechar }) {
             <div className="fotos">
               {fotos.map((f) => (
                 <span key={f.caminho} className="foto-mini">
-                  <img src={urlFotoRegisto(f.caminho)} alt={'Fotografia ' + f.momento} onClick={() => setFoto(urlFotoRegisto(f.caminho))} />
+                  <img src={(f.caminho.startsWith('blob:') ? f.caminho : urlFotoRegisto(f.caminho))} alt={'Fotografia ' + f.momento} onClick={() => setFoto((f.caminho.startsWith('blob:') ? f.caminho : urlFotoRegisto(f.caminho)))} />
                   <small>{f.momento}</small>
                   <button onClick={() => setFotos(fotos.filter((x) => x !== f))} aria-label="Tirar fotografia">×</button>
                 </span>
@@ -444,5 +493,36 @@ function Instalar() {
       {evento && <button className="btn prim" onClick={async () => { evento.prompt(); await evento.userChoice; setEvento(null); }}>Instalar</button>}
       <button className="fechar" onClick={fechar} aria-label="Não mostrar mais">×</button>
     </div>
+  );
+}
+
+// o que o link de teste teria guardado, para o chefe ou o escritório verem
+function ResultadosTeste({ log, pessoa, recomecar }) {
+  const [copiado, setCopiado] = useState(false);
+  const h = (iso) => new Date(iso).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/Lisbon' });
+  const dist = (m) => (m == null ? 'sem distância' : m < 1000 ? `a ${m} m do jardim` : `a ${(m / 1000).toLocaleString('pt-PT', { maximumFractionDigits: 1 })} km do jardim`);
+  const linhas = log.map((x) => {
+    if (x.tipo === 'registo') {
+      const p = x.p;
+      return `Registo · ${x.jardim} · ${p.hora_inicio}–${p.hora_fim} · ${p.pessoas.map((q) => (q.nome_livre || pessoa[q.pessoa_id]?.nome) + ' ' + String(q.horas).replace('.', ',') + 'h').join(', ')}`
+        + (p.trabalhos.length ? ' · ' + p.trabalhos.join(', ') : '') + (p.fotos.length ? ` · ${p.fotos.length} fotografia${p.fotos.length > 1 ? 's' : ''} (${p.fotos.join(', ')})` : '') + (p.notas ? ' · notas: ' + p.notas : '');
+    }
+    return `${x.tipo === 'chegada' ? 'Cheguei' : 'Saí'} · ${x.jardim} · ${h(x.em)} · ` + (x.lat != null ? `${dist(x.distancia_m)} · GPS ${x.lat.toFixed(5)}, ${x.lng.toFixed(5)} (precisão ±${x.precisao} m)` : 'sem localização (o telemóvel não deu a posição)');
+  });
+  async function copiar() {
+    try { await navigator.clipboard.writeText('Teste do link das equipas\n' + linhas.join('\n')); setCopiado(true); setTimeout(() => setCopiado(false), 2000); } catch { /* sem área de transferência */ }
+  }
+  return (
+    <section className="teste-res">
+      <h3>Resultados do teste</h3>
+      {!log.length && <p className="mudo" style={{ margin: 0 }}>Carrega em “Cheguei” num dos jardins. Cada marcação e cada registo aparecem aqui.</p>}
+      <ol>{log.map((x, i) => (
+        <li key={i}>
+          {linhas[i]}
+          {x.lat != null && <> · <a href={`https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lng}`} target="_blank" rel="noreferrer">ver no mapa</a></>}
+        </li>
+      ))}</ol>
+      {log.length > 0 && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="btn" onClick={copiar}>{copiado ? '✓ Copiado' : 'Copiar resultados'}</button><button className="btn" onClick={recomecar}>Recomeçar o teste</button></div>}
+    </section>
   );
 }
