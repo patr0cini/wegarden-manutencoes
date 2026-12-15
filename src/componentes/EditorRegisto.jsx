@@ -105,8 +105,8 @@ export default function EditorRegisto({ registo, aoFechar }) {
           </div>
           <div className="linha3">
             <div className="campo"><label className="etq" htmlFor="rd">Data</label><input id="rd" type="date" value={data} onChange={(e) => setData(e.target.value)} /></div>
-            <div className="campo"><label className="etq" htmlFor="rhi">Chegada</label><input id="rhi" type="time" step="900" value={hIni} onChange={(e) => setHIni(e.target.value)} /></div>
-            <div className="campo"><label className="etq" htmlFor="rhf">Saída</label><input id="rhf" type="time" step="900" value={hFim} onChange={(e) => setHFim(e.target.value)} /></div>
+            <div className="campo"><label className="etq" htmlFor="rhi">Chegada</label><input id="rhi" type="time" step="60" value={hIni} onChange={(e) => setHIni(e.target.value)} /></div>
+            <div className="campo"><label className="etq" htmlFor="rhf">Saída</label><input id="rhf" type="time" step="60" value={hFim} onChange={(e) => setHFim(e.target.value)} /></div>
           </div>
           <div className="campo">
             <span className="etq">Pessoas e horas · total {total.toLocaleString('pt-PT')}h</span>

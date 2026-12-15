@@ -36,9 +36,9 @@ function gravarJ(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 function lerFila() { return lerJ(FILA, []); }
 function gravarFila(f) { gravarJ(FILA, f); }
 
-// arredonda uma hora (Date em hora de Lisboa) ao quarto de hora
+// hora ao minuto (Date em hora de Lisboa)
 function quarto(d) {
-  const m = Math.round((d.getUTCHours() * 60 + d.getUTCMinutes()) / 15) * 15;
+  const m = d.getUTCHours() * 60 + d.getUTCMinutes();
   return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }
 const lisboa = (iso) => new Date(new Date(iso).toLocaleString('sv-SE', { timeZone: 'Europe/Lisbon' }).replace(' ', 'T') + 'Z');
@@ -350,7 +350,7 @@ function Registar({ d, form, jardim, pessoa, token, pres, presDe, teste, aoFecha
     const p = {
       jardim_id: jid, intervencao_id: v?.intervencao_id || '', data_prevista: v?.data_original || '', data: form.data,
       hora_inicio: hIni, hora_fim: hFim, viatura_id: v?.viatura_id || '', trabalhos: trab, notas: notas.trim(),
-      pessoas: [...sel.map((id) => ({ pessoa_id: id, horas: horasDe(id) })), ...(outro.trim() ? [{ nome_livre: outro.trim(), horas: base }] : [])],
+      pessoas: [...sel.map((id) => ({ pessoa_id: id, horas: Math.round(horasDe(id) * 100) / 100 })), ...(outro.trim() ? [{ nome_livre: outro.trim(), horas: Math.round(base * 100) / 100 }] : [])],
       tarefas: tarefas.filter((t) => inds.some((i) => i.tarefas.some((x) => x.id === t))),
       indicacoes_feitas: cumpridas.filter((c) => inds.some((i) => i.id === c)),
       fotos: fotos.map((f) => f.caminho),
@@ -391,8 +391,8 @@ function Registar({ d, form, jardim, pessoa, token, pres, presDe, teste, aoFecha
         )}
         {chegada && <div className="mudo" style={{ fontSize: 14 }}>Horas preenchidas com a chegada{saida ? ' e a saída' : ''} marcada{saida ? 's' : ''} no jardim. Podes corrigir.</div>}
         <div className="linha2">
-          <div className="campo"><label className="etq" htmlFor="ri">Chegada</label><input id="ri" type="time" step="900" value={hIni} onChange={(e) => setHIni(e.target.value)} /></div>
-          <div className="campo"><label className="etq" htmlFor="rf">Saída</label><input id="rf" type="time" step="900" value={hFim} onChange={(e) => setHFim(e.target.value)} /></div>
+          <div className="campo"><label className="etq" htmlFor="ri">Chegada</label><input id="ri" type="time" step="60" value={hIni} onChange={(e) => setHIni(e.target.value)} /></div>
+          <div className="campo"><label className="etq" htmlFor="rf">Saída</label><input id="rf" type="time" step="60" value={hFim} onChange={(e) => setHFim(e.target.value)} /></div>
         </div>
         <div className="campo">
           <span className="etq">Quem esteve</span>
