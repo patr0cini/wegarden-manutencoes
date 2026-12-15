@@ -98,7 +98,11 @@ export function outrosAlertas({ passadas, futuras, registos, avencas, jardins, t
   // avenças em vigor
   const hojeIso = isoDia(hoje);
   const atual = {};
-  for (const a of avencas) if (a.desde <= hojeIso && (!a.ate || a.ate >= hojeIso)) atual[a.jardim_id] = a;
+  // em vigor hoje, ou a próxima a começar (ex.: avenças que arrancam a 1 de janeiro)
+  for (const a of [...avencas].sort((x, y) => (x.desde < y.desde ? -1 : 1))) {
+    if (a.ate && a.ate < hojeIso) continue;
+    if (!atual[a.jardim_id] || atual[a.jardim_id].desde > hojeIso) atual[a.jardim_id] = atual[a.jardim_id] && a.desde > hojeIso ? atual[a.jardim_id] : a;
+  }
   const ativos = jardins.filter((j) => j.ativo !== false);
 
   // horas planeadas nas próximas 4 semanas, convertidas para um mês
