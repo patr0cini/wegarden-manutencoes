@@ -33,7 +33,7 @@ export default function Lucro() {
 function SepLucro() {
   const ref = useReferencias();
   const hoje = hojeLisboa();
-  const [ano, setAno] = useState(Math.max(2027, hoje.getUTCFullYear()));
+  const [ano, setAno] = useState(Math.max(2026, hoje.getUTCFullYear()));
   const [dados, setDados] = useState(null);
   const [avencas, setAvencas] = useState([]);
   const [erro, setErro] = useState(null);
@@ -130,7 +130,7 @@ function SepLucro() {
   return (
     <>
       <div className="acoes">
-        <select className="btn" value={ano} onChange={(e) => setAno(+e.target.value)} aria-label="Ano">{[2027, 2028].map((a) => <option key={a}>{a}</option>)}</select>
+        <select className="btn" value={ano} onChange={(e) => setAno(+e.target.value)} aria-label="Ano">{[2026, 2027, 2028].map((a) => <option key={a}>{a}</option>)}</select>
         <select className="btn" value={equipa} onChange={(e) => setEquipa(e.target.value)} aria-label="Equipa"><option value="">Todas as equipas</option>{ref.equipas.map((e) => <option key={e.id} value={e.id}>{e.nome}</option>)}</select>
         <select className="btn" value={ordem} onChange={(e) => setOrdem(e.target.value)} aria-label="Ordenar"><option value="lucro">Menos lucro primeiro</option><option value="pct">Menor % de lucro primeiro</option><option value="nome">Nome</option></select>
         <button className="btn" onClick={exportar} disabled={!linhas.length}>Exportar para Excel (CSV)</button>
@@ -264,7 +264,7 @@ function SepAvencas() {
                   <td className="n">{a ? eur(+a.valor_mensal) : <span className="pilula aviso">sem avença</span>}{a && a.desde > isoDia(hojeLisboa()) && <div className="mudo" style={{ fontSize: 12 }}>começa {dataCurta(deLocal(a.desde))} {a.desde.slice(0, 4)}</div>}</td>
                   <td className="n">{a?.horas_ideais ? (+a.horas_ideais).toLocaleString('pt-PT') : ''}</td>
                   <td className="mudo" title={h.length > 1 ? h.map((x) => `${x.desde}: ${eur(+x.valor_mensal)}`).join('\n') : ''}>{a ? dataCurta(deLocal(a.desde)) + ' ' + a.desde.slice(0, 4) : ''}{h.length > 1 ? ` · ${h.length - 1} anterior(es)` : ''}</td>
-                  <td><button className="btn peq" onClick={() => setEdit({ jardim: j, valor: a ? String(a.valor_mensal).replace('.', ',') : '', horas: a?.horas_ideais ? String(a.horas_ideais).replace('.', ',') : '', desde: a ? a.desde : '2027-01-01', notas: a?.notas || '', tipo: j.tipo_custo })}>{a ? 'Alterar' : 'Definir'}</button></td>
+                  <td><button className="btn peq" onClick={() => setEdit({ jardim: j, valor: a ? String(a.valor_mensal).replace('.', ',') : '', horas: a?.horas_ideais ? String(a.horas_ideais).replace('.', ',') : '', desde: a ? a.desde : '2026-12-01', notas: a?.notas || '', tipo: j.tipo_custo })}>{a ? 'Alterar' : 'Definir'}</button></td>
                 </tr>
               );
             })}
@@ -526,7 +526,7 @@ function SepCustos() {
 
 function SepContratos() {
   const ref = useReferencias();
-  const [ano, setAno] = useState(2027);
+  const [ano, setAno] = useState(Math.max(2026, hojeLisboa().getUTCFullYear()));
   const [linhas, setLinhas] = useState(null);
   const [msg, setMsg] = useState(null);
   const contratos = ref.jardins.filter((j) => j.tipo_custo === 'contrato');
@@ -549,7 +549,7 @@ function SepContratos() {
   return (
     <>
       <div className="acoes">
-        <select className="btn" value={ano} onChange={(e) => setAno(+e.target.value)} aria-label="Ano">{[2027, 2028].map((a) => <option key={a}>{a}</option>)}</select>
+        <select className="btn" value={ano} onChange={(e) => setAno(+e.target.value)} aria-label="Ano">{[2026, 2027, 2028].map((a) => <option key={a}>{a}</option>)}</select>
         <span className="mudo">Custo de pessoal de cada mês (ficheiros de custos de pessoal). Faturado vazio = usa a avença do contrato. Valores sem IVA.</span>
       </div>
       {msg?.erro && <div className="erro-caixa">{msg.erro}</div>}
