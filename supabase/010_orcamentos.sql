@@ -125,10 +125,10 @@ begin
       insert into mnt_avencas (jardim_id, valor_mensal, horas_ideais, desde, notas)
       values (v_jar_id, v_valor, v_horas, v_desde, 'Da proposta adjudicada em ' || to_char(now() at time zone 'Europe/Lisbon', 'DD/MM/YYYY') || '.');
       v_txt := format('Criados o cliente %s, o jardim %s e a avença de %s €/mês desde %s%s.',
-        v_cli, v_jar, to_char(v_valor, 'FM999G999G990D00'), to_char(v_desde, 'DD/MM/YYYY'),
-        case when v_horas is null then ' (sem horas ideais: preencher na ficha)' else ', ' || to_char(v_horas, 'FM9990D0') || ' h ideais/mês' end);
+        v_cli, v_jar, replace(to_char(v_valor, 'FM9999990.00'), '.', ','), to_char(v_desde, 'DD/MM/YYYY'),
+        case when v_horas is null then ' (sem horas ideais: preencher na ficha)' else ', ' || replace(to_char(v_horas, 'FM9990.0'), '.', ',') || ' h ideais/mês' end);
     elsif v_existia then
-      v_txt := format('O jardim %s já existia: não foi criada avença. Confirmar a avença de %s €/mês na ficha do jardim.', v_jar, coalesce(to_char(v_valor, 'FM999G999G990D00'), '?'));
+      v_txt := format('O jardim %s já existia: não foi criada avença. Confirmar a avença de %s €/mês na ficha do jardim.', v_jar, coalesce(replace(to_char(v_valor, 'FM9999990.00'), '.', ','), '?'));
     else
       v_txt := format('Criados o cliente %s e o jardim %s. A proposta não tem valor mensal: criar a avença na ficha do jardim.', v_cli, v_jar);
     end if;
