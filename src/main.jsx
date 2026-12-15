@@ -3,7 +3,17 @@ import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import './styles.css';
 
+// aberta pelo ícone no ecrã do telemóvel: volta ao link da equipa guardado
+try {
+  const link = localStorage.getItem('wgm_link_equipa');
+  if (/[?&]app=1/.test(location.search) && (!location.hash || location.hash === '#/') && link) location.hash = '#/e/' + link;
+} catch { /* sem armazenamento */ }
+
 createRoot(document.getElementById('root')).render(<App />);
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
 
 // No telemóvel as tabelas passam a cartões: cada célula leva o nome da sua coluna.
 let pendente = false;

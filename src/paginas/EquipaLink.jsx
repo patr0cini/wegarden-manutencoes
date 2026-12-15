@@ -3,12 +3,31 @@ import { supabase, mensagemErro } from '../lib/supabase.js';
 import { expandir } from '../lib/recorrencia.js';
 import { hojeLisboa, somaDias, isoDia, hora, deLocal, DIAS_CURTOS, diaSemana, dataLonga, agoraLisboa } from '../lib/datas.js';
 import { urlFoto, indicacoesDaVisita, TIPOS } from '../lib/indicacoes.js';
+import { pastaEquipa, enviarFotoRegisto, urlFotoRegisto } from '../lib/fotosRegisto.js';
 
 const TRABALHOS = ['Corte de relva', 'Mondas', 'Podas', 'Rega', 'Limpeza', 'Sopro de folhas', 'Fertilização', 'Tratamento', 'Plantação', 'Sebes', 'Outro'];
 const FILA = 'wgm_fila_registos';
+const FILA_PRES = 'wgm_fila_presencas';
+const semRede = (e) => /fetch|network|load failed/i.test(e?.message || '') || !navigator.onLine;
 
-function lerFila() { try { return JSON.parse(localStorage.getItem(FILA) || '[]'); } catch { return []; } }
-function gravarFila(f) { try { localStorage.setItem(FILA, JSON.stringify(f)); } catch { /* sem armazenamento */ } }
+function lerJ(k, def) { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? def; } catch { return def; } }
+function gravarJ(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem armazenamento */ } }
+function lerFila() { return lerJ(FILA, []); }
+function gravarFila(f) { gravarJ(FILA, f); }
+
+// arredonda uma hora (Date em hora de Lisboa) ao quarto de hora
+function quarto(d) {
+  const m = Math.round((d.getUTCHours() * 60 + d.getUTCMinutes()) / 15) * 15;
+  return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+const lisboa = (iso) => new Date(new Date(iso).toLocaleString('sv-SE', { timeZone: 'Europe/Lisbon' }).replace(' ', 'T') + 'Z');
+
+function posicao() {
+  return new Promise((ok) => {
+    if (!navigator.geolocation) { ok(null); return; }
+    navigator.geolocation.getCurrentPosition((p) => ok(p.coords), () => ok(null), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+  });
+}
 
 export default function EquipaLink({ token }) {
   const hoje = hojeLisboa();
@@ -19,11 +38,37 @@ export default function EquipaLink({ token }) {
   const [aviso, setAviso] = useState(null);
   const [fila, setFila] = useState(lerFila);
   const [foto, setFoto] = useState(null);
+  const [guardadoEm, setGuardadoEm] = useState(null); // plano visto sem rede
+  const [filaPres, setFilaPres] = useState(() => lerJ(FILA_PRES, []));
+  const [aMarcar, setAMarcar] = useState(null);
+
+  useEffect(() => { try { localStorage.setItem('wgm_link_equipa', token); } catch { /* sem armazenamento */ } }, [token]);
 
   const carregar = useCallback(async () => {
     const { data, error } = await supabase.rpc('mnt_link_dados', { p_token: token });
-    if (error) { setErro(mensagemErro(error)); return; }
+    if (error) {
+      const g = lerJ('wgm_plano_' + token, null);
+      if (g && semRede(error)) { setD(g.d); setGuardadoEm(g.em); return; }
+      setErro(mensagemErro(error));
+      return;
+    }
     setD(data);
+    setGuardadoEm(null);
+    gravarJ('wgm_plano_' + token, { em: new Date().toISOString(), d: data });
+  }, [token]);
+
+  // marcações de chegada/saída que ficaram sem rede
+  const enviarPres = useCallback(async () => {
+    const pend = lerJ(FILA_PRES, []);
+    if (!pend.length) return;
+    const resto = [];
+    for (const x of pend) {
+      if (x.token !== token) { resto.push(x); continue; }
+      const { error } = await supabase.rpc('mnt_link_presenca', x.args);
+      if (error && semRede(error)) resto.push(x);
+    }
+    gravarJ(FILA_PRES, resto);
+    setFilaPres(resto);
   }, [token]);
 
   // envia registos que ficaram guardados sem rede
@@ -40,11 +85,31 @@ export default function EquipaLink({ token }) {
     carregar();
   }, [token, carregar]);
 
-  useEffect(() => { carregar(); enviarFila(); }, [carregar, enviarFila]);
+  useEffect(() => { carregar(); enviarPres().then(enviarFila); }, [carregar, enviarFila, enviarPres]);
   useEffect(() => {
-    window.addEventListener('online', enviarFila);
-    return () => window.removeEventListener('online', enviarFila);
-  }, [enviarFila]);
+    const f = () => enviarPres().then(enviarFila);
+    window.addEventListener('online', f);
+    return () => window.removeEventListener('online', f);
+  }, [enviarFila, enviarPres]);
+
+  async function marcar(v, tipo) {
+    setAMarcar(v.chave + tipo);
+    const c = await posicao();
+    const args = { p_token: token, p_jardim: v.jardim_id, p_tipo: tipo, p_lat: c?.latitude ?? null, p_lng: c?.longitude ?? null, p_precisao: c ? Math.round(c.accuracy) : null, p_em: new Date().toISOString() };
+    const { data, error } = await supabase.rpc('mnt_link_presenca', args);
+    setAMarcar(null);
+    const local = { jardim_id: v.jardim_id, data: isoDia(agoraLisboa()), tipo, em: args.p_em, distancia_m: data?.distancia_m ?? null, semGps: !c };
+    if (error) {
+      if (!semRede(error)) { setAviso(mensagemErro(error)); return; }
+      const f = [...lerJ(FILA_PRES, []), { token, args, local }];
+      gravarJ(FILA_PRES, f);
+      setFilaPres(f);
+      setAviso('Sem rede: a ' + (tipo === 'chegada' ? 'chegada' : 'saída') + ' ficou guardada no telemóvel e é enviada quando houver ligação.');
+      return;
+    }
+    setD((x) => ({ ...x, presencas: [...(x.presencas || []), { ...local, em: data?.em || args.p_em }] }));
+    setAviso((tipo === 'chegada' ? 'Chegada' : 'Saída') + ' marcada às ' + quarto(lisboa(data?.em || args.p_em)) + (c ? '' : ' (sem localização: o telemóvel não deu a posição)') + '.');
+  }
 
   const feriados = useMemo(() => new Set(d?.feriados || []), [d]);
   const jardim = useMemo(() => Object.fromEntries((d?.jardins || []).map((j) => [j.id, j])), [d]);
@@ -59,6 +124,8 @@ export default function EquipaLink({ token }) {
   if (erro) return <div className="tel"><div className="tel-corpo"><h1>Link sem acesso</h1><div className="erro-caixa">{erro}</div></div></div>;
   if (!d) return <div className="tel"><div className="tel-corpo mudo">A carregar…</div></div>;
 
+  const presencas = [...(d.presencas || []), ...filaPres.filter((x) => x.token === token).map((x) => x.local)];
+  const presDe = (jid, dt) => presencas.filter((p) => p.jardim_id === jid && p.data === dt).sort((a, b) => (a.em < b.em ? -1 : 1));
   const registoDe = (v) => d.registos.find((r) => (r.intervencao_id === v.intervencao_id && r.data_prevista === v.data_original) || (r.jardim_id === v.jardim_id && r.data === dia))
     || fila.find((x) => x.token === token && x.p.intervencao_id === v.intervencao_id && x.p.data_prevista === v.data_original);
   const foraPlano = d.registos.filter((r) => r.data === dia && !visitas.some((v) => v.jardim_id === r.jardim_id));
@@ -67,7 +134,7 @@ export default function EquipaLink({ token }) {
   const podeRegistar = dia <= isoDia(hoje);
 
   if (form) {
-    return <Registar d={d} form={form} jardim={jardim} pessoa={pessoa} token={token}
+    return <Registar d={d} form={form} jardim={jardim} pessoa={pessoa} token={token} pres={presDe(form.jardim_id, form.data)} presDe={presDe}
       aoFechar={(r) => {
         setForm(null);
         if (r === 'ok') { setAviso('Visita registada. Obrigado!'); carregar(); }
@@ -94,6 +161,8 @@ export default function EquipaLink({ token }) {
             );
           })}
         </div>
+        <Instalar />
+        {guardadoEm && <div className="aviso-caixa" role="status">Sem rede. Este é o plano guardado no telemóvel em {new Date(guardadoEm).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}. Os registos ficam guardados e seguem quando houver ligação.</div>}
         {aviso && <div className="ok-caixa" role="status">{aviso}</div>}
         {fila.filter((x) => x.token === token).length > 0 && <div className="pilula aviso" style={{ padding: 10 }}>{fila.filter((x) => x.token === token).length} registo(s) à espera de rede</div>}
         {feriados.has(dia) && <div className="pilula aviso" style={{ padding: 10 }}>Feriado</div>}
@@ -115,6 +184,20 @@ export default function EquipaLink({ token }) {
                 {(v.notas || '').match(/Plano de fertilização: (\S+)/) && <a href={v.notas.match(/Plano de fertilização: (\S+)/)[1]} target="_blank" rel="noreferrer">Plano de fertilização</a>}
               </div>
               {indicacoesDaVisita(d.indicacoes, v.jardim_id, dia).map((i) => <CaixaIndicacao key={i.id} i={i} verFoto={setFoto} />)}
+              {dia === isoDia(hoje) && !r && (() => {
+                const ps = presDe(v.jardim_id, dia);
+                const ch = ps.find((p) => p.tipo === 'chegada');
+                const sa = [...ps].reverse().find((p) => p.tipo === 'saida');
+                const dist = (p) => (p.distancia_m != null ? ` · a ${p.distancia_m < 1000 ? p.distancia_m + ' m' : (p.distancia_m / 1000).toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + ' km'}` : '');
+                return (
+                  <div className="presenca">
+                    {ch ? <span className="pres-ok">Chegada {quarto(lisboa(ch.em))}{dist(ch)}</span>
+                      : <button className="btn grande" onClick={() => marcar(v, 'chegada')} disabled={!!aMarcar}>{aMarcar === v.chave + 'chegada' ? 'A marcar…' : '📍 Cheguei'}</button>}
+                    {ch && (sa ? <span className="pres-ok">Saída {quarto(lisboa(sa.em))}{dist(sa)}</span>
+                      : <button className="btn grande" onClick={() => marcar(v, 'saida')} disabled={!!aMarcar}>{aMarcar === v.chave + 'saida' ? 'A marcar…' : 'Saí'}</button>)}
+                  </div>
+                );
+              })()}
               {r ? <div style={{ fontWeight: 700, color: 'var(--verde-escuro)' }}>✓ Registada</div>
                 : podeRegistar && <button className="btn prim grande" onClick={() => setForm({ visita: v, jardim_id: v.jardim_id, data: dia })}>Registar visita</button>}
             </article>
@@ -147,7 +230,7 @@ function CaixaIndicacao({ i, verFoto }) {
   );
 }
 
-function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
+function Registar({ d, form, jardim, pessoa, token, pres, presDe, aoFechar }) {
   const v = form.visita;
   const fora = new Set((d.ausencias || []).filter((a) => a.de <= form.data && form.data <= a.ate).map((a) => a.pessoa_id));
   const daEquipa = d.pessoas.filter((p) => p.equipa_id === d.equipa.id || (p.equipas_extra || []).includes(d.equipa.id)).map((p) => p.id);
@@ -157,8 +240,13 @@ function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
   const iniciais = (d.equipa.chefe_id && !planeadas.includes(d.equipa.chefe_id) ? [d.equipa.chefe_id, ...planeadas] : planeadas).filter((id) => !fora.has(id));
   const agora = agoraLisboa();
   const [jid, setJid] = useState(form.jardim_id);
-  const [hIni, setHIni] = useState(v ? hora(v.inicio) : '08:00');
+  // com chegada/saída marcadas, as horas vêm daí
+  const chegada = pres.find((p) => p.tipo === 'chegada');
+  const saida = [...pres].reverse().find((p) => p.tipo === 'saida');
+  const [hIni, setHIni] = useState(chegada ? quarto(lisboa(chegada.em)) : v ? hora(v.inicio) : '08:00');
   const [hFim, setHFim] = useState(() => {
+    if (saida) return quarto(lisboa(saida.em));
+    if (chegada && form.data === isoDia(agora)) return quarto(agora);
     if (v) return hora(v.fim);
     return form.data === isoDia(agora) ? hora(agora).slice(0, 3) + (agora.getUTCMinutes() < 30 ? '00' : '30') : '12:00';
   });
@@ -170,7 +258,27 @@ function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
   const [tarefas, setTarefas] = useState([]);
   const [cumpridas, setCumpridas] = useState([]);
   const [foto, setFoto] = useState(null);
+  const [fotos, setFotos] = useState([]); // [{ caminho, momento }]
+  const [aEnviarFoto, setAEnviarFoto] = useState(0);
   const [a, setA] = useState(false);
+
+  async function juntarFotos(ficheiros, momento) {
+    if (!ficheiros?.length) return;
+    if (!navigator.onLine) { setErro('Sem rede: as fotografias só se enviam com ligação. Podes registar a visita sem elas.'); return; }
+    setErro(null);
+    const pasta = await pastaEquipa(token);
+    for (const f of [...ficheiros].slice(0, 12 - fotos.length)) {
+      setAEnviarFoto((n) => n + 1);
+      try {
+        const caminho = await enviarFotoRegisto(f, pasta, momento);
+        setFotos((l) => [...l, { caminho, momento }]);
+      } catch (e) {
+        setErro('Não foi possível enviar uma fotografia: ' + mensagemErro(e));
+      } finally {
+        setAEnviarFoto((n) => n - 1);
+      }
+    }
+  }
   const [erro, setErro] = useState(null);
 
   const [h1, m1] = hIni.split(':').map(Number);
@@ -194,7 +302,9 @@ function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
       pessoas: [...sel.map((id) => ({ pessoa_id: id, horas: horasDe(id) })), ...(outro.trim() ? [{ nome_livre: outro.trim(), horas: base }] : [])],
       tarefas: tarefas.filter((t) => inds.some((i) => i.tarefas.some((x) => x.id === t))),
       indicacoes_feitas: cumpridas.filter((c) => inds.some((i) => i.id === c)),
+      fotos: fotos.map((f) => f.caminho),
     };
+    if (aEnviarFoto) { setErro('Espera que as fotografias acabem de enviar.'); return; }
     setA(true);
     const { error } = await supabase.rpc('mnt_link_registar', { p_token: token, p });
     if (error) {
@@ -227,6 +337,7 @@ function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
             </select>
           </div>
         )}
+        {chegada && <div className="mudo" style={{ fontSize: 14 }}>Horas preenchidas com a chegada{saida ? ' e a saída' : ''} marcada{saida ? 's' : ''} no jardim. Podes corrigir.</div>}
         <div className="linha2">
           <div className="campo"><label className="etq" htmlFor="ri">Chegada</label><input id="ri" type="time" step="900" value={hIni} onChange={(e) => setHIni(e.target.value)} /></div>
           <div className="campo"><label className="etq" htmlFor="rf">Saída</label><input id="rf" type="time" step="900" value={hFim} onChange={(e) => setHFim(e.target.value)} /></div>
@@ -271,6 +382,29 @@ function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
           <div className="chips">{TRABALHOS.map((t) => <button key={t} className={'chip' + (trab.includes(t) ? ' on' : '')} onClick={() => setTrab(trab.includes(t) ? trab.filter((x) => x !== t) : [...trab, t])}>{t}</button>)}</div>
         </div>
         <div className="campo">
+          <span className="etq">Fotografias do trabalho</span>
+          <div className="fotos-reg">
+            {['antes', 'depois'].map((m) => (
+              <label key={m} className="btn grande foto-btn">
+                📷 {m === 'antes' ? 'Antes' : 'Depois'}
+                <input type="file" accept="image/*" capture="environment" multiple hidden onChange={(e) => { juntarFotos([...e.target.files], m); e.target.value = ''; }} />
+              </label>
+            ))}
+          </div>
+          {(fotos.length > 0 || aEnviarFoto > 0) && (
+            <div className="fotos">
+              {fotos.map((f) => (
+                <span key={f.caminho} className="foto-mini">
+                  <img src={urlFotoRegisto(f.caminho)} alt={'Fotografia ' + f.momento} onClick={() => setFoto(urlFotoRegisto(f.caminho))} />
+                  <small>{f.momento}</small>
+                  <button onClick={() => setFotos(fotos.filter((x) => x !== f))} aria-label="Tirar fotografia">×</button>
+                </span>
+              ))}
+              {aEnviarFoto > 0 && <span className="mudo">A enviar {aEnviarFoto}…</span>}
+            </div>
+          )}
+        </div>
+        <div className="campo">
           <label className="etq" htmlFor="rn">Notas (pedidos do cliente, material em falta…)</label>
           <textarea id="rn" value={notas} onChange={(e) => setNotas(e.target.value)} />
         </div>
@@ -280,6 +414,32 @@ function Registar({ d, form, jardim, pessoa, token, aoFechar }) {
       <div className="fixo-baixo">
         <button className="btn prim grande" onClick={enviar} disabled={a}>{a ? 'A enviar…' : `Registar · ${sel.length + (outro.trim() ? 1 : 0)} pessoas · ${fmt(total)}h`}</button>
       </div>
+    </div>
+  );
+}
+
+// convite para pôr o link como aplicação no ecrã do telemóvel
+function Instalar() {
+  const [evento, setEvento] = useState(null);
+  const [fechado, setFechado] = useState(() => lerJ('wgm_instalar_fechado', false));
+  const standalone = typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone);
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  useEffect(() => {
+    const f = (e) => { e.preventDefault(); setEvento(e); };
+    window.addEventListener('beforeinstallprompt', f);
+    return () => window.removeEventListener('beforeinstallprompt', f);
+  }, []);
+  if (standalone || fechado || (!evento && !ios)) return null;
+  const fechar = () => { gravarJ('wgm_instalar_fechado', true); setFechado(true); };
+  return (
+    <div className="instalar">
+      <img src="./icone-192.png" alt="" />
+      <div>
+        <strong>Pôr no ecrã do telemóvel</strong>
+        <small>{evento ? 'Abre-se como uma aplicação, com o ícone We Garden, e mostra o plano mesmo sem rede.' : 'No Safari: botão Partilhar ▸ “Adicionar ao ecrã principal”. Abre-se com o ícone We Garden e mostra o plano mesmo sem rede.'}</small>
+      </div>
+      {evento && <button className="btn prim" onClick={async () => { evento.prompt(); await evento.userChoice; setEvento(null); }}>Instalar</button>}
+      <button className="fechar" onClick={fechar} aria-label="Não mostrar mais">×</button>
     </div>
   );
 }

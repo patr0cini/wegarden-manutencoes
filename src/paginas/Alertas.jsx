@@ -69,7 +69,7 @@ export function useAlertas(semanas = 8, feriadosDoAno = false) {
 export function ContadorAlertas() {
   const { alertas } = useAlertas(8);
   if (!alertas?.porTratar) return null;
-  return <span className="contador" aria-label={`${alertas.porTratar} alertas por tratar`}>{alertas.porTratar}</span>;
+  return <span className="contador-al" aria-label={`${alertas.porTratar} alertas por tratar`}>{alertas.porTratar}</span>;
 }
 
 const intervalo = (a) => (a.de === a.ate ? dataCurta(deLocal(a.de)) : `${dataCurta(deLocal(a.de))} a ${dataCurta(deLocal(a.ate))}`);

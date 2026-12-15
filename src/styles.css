@@ -348,7 +348,7 @@ input.btn { font-weight: 400; }
 .aviso-caixa { padding: 12px 14px; border-radius: var(--raio); background: var(--aviso-bg); color: #6B4A00; }
 .aviso-caixa a { color: inherit; font-weight: 700; }
 /* alertas */
-.contador { margin-left: auto; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: #E0A526; color: #2A1E00; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.contador-al { margin-left: auto; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: #E0A526; color: #2A1E00; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
 .menu a { display: flex; align-items: center; gap: 8px; }
 .alerta-grupo { border: 1px solid var(--linha); border-radius: 12px; overflow: hidden; }
 .alerta-cab { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 10px 14px; background: #F4F6EF; flex-wrap: wrap; }
@@ -368,7 +368,7 @@ input.btn { font-weight: 400; }
 
 .chip.ausente { border-style: dashed; color: #8A5A00; }
 .barra-botao { display: inline-flex; align-items: center; gap: 6px; }
-.barra-botao .contador { margin-left: 2px; }
+.barra-botao .contador-al { margin-left: 2px; }
 .al-abrir { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 /* sobreposições, arrastar, carga */
 .bloco.sobre { box-shadow: 0 0 0 2px #C0392B, 0 1px 2px rgba(0,0,0,.15); }
@@ -402,3 +402,18 @@ table.carga .fer { color: var(--erro); font-weight: 600; font-size: 11px; text-t
 .procura-lista li small { color: #667; font-size: 12px; }
 .procura-lista li.sel { background: var(--erva, #EEF4DF); }
 .procura-lista li.vazio { color: #778; cursor: default; }
+/* link das equipas: aplicação, presença, fotografias */
+.instalar { display: flex; gap: 10px; align-items: center; padding: 10px 12px; background: #fff; border: 1px solid var(--linha); border-radius: 12px; position: relative; }
+.instalar img { width: 44px; height: 44px; border-radius: 10px; flex: none; }
+.instalar div { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.instalar small { color: var(--grafite); font-size: 13px; line-height: 1.3; }
+.instalar .fechar { position: absolute; top: 2px; right: 6px; background: none; border: 0; font-size: 20px; color: #889; }
+.presenca { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.presenca .btn.grande { flex: 1; min-width: 130px; }
+.pres-ok { background: #EEF4DF; color: #3A5212; border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: 14px; }
+.fotos-reg { display: flex; gap: 8px; }
+.fotos-reg .foto-btn { flex: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.foto-mini { position: relative; display: inline-flex; flex-direction: column; align-items: center; }
+.foto-mini img { width: 76px; height: 76px; object-fit: cover; border-radius: 8px; cursor: pointer; }
+.foto-mini small { font-size: 11px; color: var(--grafite); }
+.foto-mini button { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: #333; color: #fff; line-height: 1; }
