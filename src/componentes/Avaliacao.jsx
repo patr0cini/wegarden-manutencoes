@@ -63,19 +63,27 @@ export function EditorAvaliacao({ jardimId, avaliacao, aoFechar }) {
         const { error } = await supabase.from('mnt_avaliacoes').update(campos).eq('id', id);
         if (error) throw error;
       }
-      // ações corretivas passam a indicação para a equipa
+      // cada linha das ações corretivas passa a uma indicação para a equipa
       if (campos.acoes && criarInd && !f.indicacao_id) {
         const linhas = campos.acoes.split('\n').map((x) => x.replace(/^[-•*\d.)\s]+/, '').trim()).filter(Boolean);
-        const { data: ind, error } = await supabase.from('mnt_indicacoes').insert({
-          jardim_id: jardimId, tipo: 'ate_feita', titulo: 'Ações corretivas da avaliação de ' + f.data.split('-').reverse().join('/'),
-          texto: linhas.length > 1 ? null : campos.acoes, fotos: campos.fotos.slice(0, 6), a_partir_de: isoDia(hojeLisboa()), autor_nome: autor,
-        }).select('id').single();
-        if (error) throw error;
-        if (linhas.length > 1) {
-          const r = await supabase.from('mnt_indicacao_tarefas').insert(linhas.map((t, i) => ({ indicacao_id: ind.id, ordem: i + 1, texto: t })));
-          if (r.error) throw r.error;
+        const quando = f.data.split('-').reverse().join('/');
+        let primeira = null;
+        for (const linha of linhas) {
+          // cada indicação leva a sua cópia das fotografias (apagar uma indicação apaga as suas)
+          const fotos = [];
+          for (const c of campos.fotos.slice(0, 6)) {
+            const novo = `${jardimId}/${crypto.randomUUID()}.jpg`;
+            const r = await supabase.storage.from('indicacoes').copy(c, novo);
+            if (!r.error) fotos.push(novo);
+          }
+          const { data: ind, error } = await supabase.from('mnt_indicacoes').insert({
+            jardim_id: jardimId, tipo: 'ate_feita', titulo: linha.length > 120 ? linha.slice(0, 117) + '…' : linha,
+            texto: `Da avaliação de ${quando}.` + (linha.length > 120 ? '\n' + linha : ''), fotos, a_partir_de: isoDia(hojeLisboa()), autor_nome: autor,
+          }).select('id').single();
+          if (error) throw error;
+          primeira ||= ind.id;
         }
-        await supabase.from('mnt_avaliacoes').update({ indicacao_id: ind.id }).eq('id', id);
+        if (primeira) await supabase.from('mnt_avaliacoes').update({ indicacao_id: primeira }).eq('id', id);
       }
       aoFechar(true);
     } catch (e) { setErro(mensagemErro(e)); setA(false); }
@@ -125,9 +133,9 @@ export function EditorAvaliacao({ jardimId, avaliacao, aoFechar }) {
           <div className="campo"><label className="etq" htmlFor="av-o">Observações</label><textarea id="av-o" value={f.observacoes || ''} onChange={(e) => muda('observacoes', e.target.value)} /></div>
           <div className="campo">
             <label className="etq" htmlFor="av-a">Ações corretivas necessárias</label>
-            <textarea id="av-a" value={f.acoes || ''} onChange={(e) => muda('acoes', e.target.value)} placeholder="Uma por linha: cada linha vira uma tarefa da checklist da equipa" />
-            {f.indicacao_id ? <span className="mudo">Já passou a indicação para a equipa.</span>
-              : f.acoes?.trim() && <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={criarInd} onChange={(e) => setCriarInd(e.target.checked)} /> Criar indicação para a equipa com estas ações (aparece na próxima visita, até estar feita)</label>}
+            <textarea id="av-a" value={f.acoes || ''} onChange={(e) => muda('acoes', e.target.value)} placeholder="Uma por linha: cada linha vira uma indicação para a equipa" />
+            {f.indicacao_id ? <span className="mudo">Já passou às indicações da equipa.</span>
+              : f.acoes?.trim() && <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={criarInd} onChange={(e) => setCriarInd(e.target.checked)} /> Criar uma indicação para a equipa por cada linha (aparecem na próxima visita, até estarem feitas)</label>}
           </div>
           <div className="campo">
             <span className="etq">Cliente</span>
