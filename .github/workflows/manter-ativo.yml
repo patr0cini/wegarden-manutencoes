@@ -13,3 +13,8 @@ jobs:
           curl -sf -X POST "https://bvliapasxiamzaulnxnh.supabase.co/rest/v1/rpc/mnt_ping" \
             -H "apikey: sb_publishable_usmEjWFbhc1bDwRQN8RcyQ_trZRNYur" \
             -H "Content-Type: application/json" -d '{}'
+      - name: Criar as indicações do plano anual que chegaram à data
+        run: |
+          curl -sf -X POST "https://bvliapasxiamzaulnxnh.supabase.co/rest/v1/rpc/mnt_gerar_plano_anual" \
+            -H "apikey: sb_publishable_usmEjWFbhc1bDwRQN8RcyQ_trZRNYur" \
+            -H "Content-Type: application/json" -d '{}'
