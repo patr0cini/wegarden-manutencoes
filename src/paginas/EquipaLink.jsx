@@ -105,9 +105,12 @@ export default function EquipaLink({ token }) {
       gravarJ(FILA_PRES, f);
       setFilaPres(f);
       setAviso('Sem rede: a ' + (tipo === 'chegada' ? 'chegada' : 'saída') + ' ficou guardada no telemóvel e é enviada quando houver ligação.');
+      if (tipo === 'saida') setForm({ visita: v, jardim_id: v.jardim_id, data: isoDia(agoraLisboa()) });
       return;
     }
     setD((x) => ({ ...x, presencas: [...(x.presencas || []), { ...local, em: data?.em || args.p_em }] }));
+    // ao sair, abre logo o registo da visita com as horas preenchidas
+    if (tipo === 'saida') { setForm({ visita: v, jardim_id: v.jardim_id, data: isoDia(agoraLisboa()) }); return; }
     setAviso((tipo === 'chegada' ? 'Chegada' : 'Saída') + ' marcada às ' + quarto(lisboa(data?.em || args.p_em)) + (c ? '' : ' (sem localização: o telemóvel não deu a posição)') + '.');
   }
 
@@ -194,7 +197,7 @@ export default function EquipaLink({ token }) {
                     {ch ? <span className="pres-ok">Chegada {quarto(lisboa(ch.em))}{dist(ch)}</span>
                       : <button className="btn grande" onClick={() => marcar(v, 'chegada')} disabled={!!aMarcar}>{aMarcar === v.chave + 'chegada' ? 'A marcar…' : '📍 Cheguei'}</button>}
                     {ch && (sa ? <span className="pres-ok">Saída {quarto(lisboa(sa.em))}{dist(sa)}</span>
-                      : <button className="btn grande" onClick={() => marcar(v, 'saida')} disabled={!!aMarcar}>{aMarcar === v.chave + 'saida' ? 'A marcar…' : 'Saí'}</button>)}
+                      : <button className="btn grande" onClick={() => marcar(v, 'saida')} disabled={!!aMarcar}>{aMarcar === v.chave + 'saida' ? 'A marcar…' : 'Saí e registar'}</button>)}
                   </div>
                 );
               })()}
