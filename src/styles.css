@@ -485,3 +485,7 @@ table.carga .fer { color: var(--erro); font-weight: 600; font-size: 11px; text-t
 .teste-res h3 { margin: 0; font-size: 17px; }
 .teste-res ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .campo input[type=checkbox], .campo input[type=radio] { width: auto; min-height: 0; padding: 0; flex: none; }
+.ver-como { display: flex; flex-direction: column; gap: 4px; font-size: 12px; margin: 6px 0; color: rgba(255,255,255,.8); }
+.ver-como select { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 8px; padding: 5px 6px; font: inherit; font-size: 13px; }
+.ver-como option { color: #222; }
+.ver-como-faixa { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 14px; }

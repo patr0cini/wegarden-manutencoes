@@ -26,10 +26,15 @@ export default function App() {
 
 function Interno({ rota }) {
   const [sessao, setSessao] = useState(undefined);
-  const [papel, setPapel] = useState(undefined);
+  const [papelReal, setPapel] = useState(undefined);
+  // a direção pode ver os ecrãs como outro perfil (só muda o que aparece; as permissões continuam as da direção)
+  const [verComo, setVerComoE] = useState(() => { try { return sessionStorage.getItem('wgm_ver_como') || ''; } catch { return ''; } });
+  const setVerComo = (v) => { try { v ? sessionStorage.setItem('wgm_ver_como', v) : sessionStorage.removeItem('wgm_ver_como'); } catch { /* */ } setVerComoE(v); };
+  const papel = papelReal === 'direcao' && verComo ? verComo : papelReal;
   const [erro, setErro] = useState(null);
   const [menuAberto, setMenuAberto] = useState(false);
   useEffect(() => setMenuAberto(false), [rota]);
+  useEffect(() => { if (verComo && !['/', ''].includes(rota) && ((verComo !== 'direcao' && (rota.startsWith('/acessos') || rota.startsWith('/historico'))) || (verComo === 'diretor_manutencoes' && rota.startsWith('/lucro')))) location.hash = '#/'; }, [verComo, rota]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSessao(data.session));
@@ -100,12 +105,27 @@ function Interno({ rota }) {
             <a key={c} href={'#' + c} className={ativo(c) ? 'ativo' : ''} aria-current={ativo(c) ? 'page' : undefined}>{t}{c === '/alertas' && <ContadorAlertas key={rota} />}</a>
           ))}
           <div className="sessao">
-            <div><strong style={{ color: '#fff' }}>{NOMES_PAPEL[papel]}</strong></div>
+            <div><strong style={{ color: '#fff' }}>{NOMES_PAPEL[papel]}</strong>{papel !== papelReal && <span> (a ver como)</span>}</div>
+            {papelReal === 'direcao' && (
+              <label className="ver-como">Ver como
+                <select value={verComo || 'direcao'} onChange={(e) => setVerComo(e.target.value === 'direcao' ? '' : e.target.value)}>
+                  {Object.entries(NOMES_PAPEL).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+                </select>
+              </label>
+            )}
             <div style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{sessao.user.email}</div>
             <button onClick={() => supabase.auth.signOut()}>Sair</button>
           </div>
         </nav>
-        <main className="conteudo">{pagina}</main>
+        <main className="conteudo">
+          {papel !== papelReal && (
+            <div className="aviso-caixa ver-como-faixa nao-imprimir">
+              <span>Estás a ver a plataforma como <strong>{NOMES_PAPEL[papel]}</strong>: o menu, as páginas e os botões são os desse perfil. O que alterares fica mesmo gravado.</span>
+              <button className="btn peq" onClick={() => setVerComo('')}>Voltar à direção</button>
+            </div>
+          )}
+          {pagina}
+        </main>
       </div>
     </ReferenciasProvider>
   );

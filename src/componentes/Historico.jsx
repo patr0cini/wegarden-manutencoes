@@ -69,6 +69,7 @@ export default function ListaHistorico({ jardimId, limite = 50, mostrarJardim = 
       )}
       {!lista.length && <p className="mudo" style={{ margin: 0 }}>Ainda não há alterações registadas.</p>}
       {lista.map((h) => {
+        if (!ref.veValores && ['mnt_avencas', 'mnt_custo_hora', 'mnt_custos'].includes(h.tabela)) return null;
         const det = descreverMudanca(h, ref);
         const linha = h.depois || h.antes || {};
         const quando = new Date(h.em).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
