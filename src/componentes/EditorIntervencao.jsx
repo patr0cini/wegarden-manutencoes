@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { supabase, mensagemErro } from '../lib/supabase.js';
 import { useReferencias } from '../lib/referencias.jsx';
 import { lerRegra, escreverRegra, resumoRegra, proximasDatas, cortarRegra } from '../lib/recorrencia.js';
@@ -57,6 +57,11 @@ export default function EditorIntervencao({ ocorrencia, intervencao, excecao, no
 
   const muda = (k, v) => setRegra({ ...regra, [k]: v });
 
+  // localização = morada da ficha do jardim (Clientes e jardins)
+  const [morada, setMorada] = useState(jardimEscolhido?.morada || '');
+  useEffect(() => { setMorada(jardimEscolhido?.morada || ''); }, [jardimEscolhido?.id]);
+  const mapa = morada.trim() ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(morada.trim()) : null;
+
   function validar() {
     if (!jardimNome.trim()) return 'Escolhe o jardim.';
     if (!inicio) return 'Data inválida.';
@@ -67,8 +72,16 @@ export default function EditorIntervencao({ ocorrencia, intervencao, excecao, no
   }
 
   async function jardimId() {
-    if (jardimEscolhido) return jardimEscolhido.id;
-    const { data: j, error } = await supabase.from('mnt_jardins').insert({ nome: jardimNome.trim(), equipa_habitual_id: equipa }).select().single();
+    const m = morada.trim() || null;
+    if (jardimEscolhido) {
+      if ((jardimEscolhido.morada || null) !== m) {
+        const { error } = await supabase.from('mnt_jardins').update({ morada: m }).eq('id', jardimEscolhido.id);
+        if (error) throw error;
+        await ref.recarregar();
+      }
+      return jardimEscolhido.id;
+    }
+    const { data: j, error } = await supabase.from('mnt_jardins').insert({ nome: jardimNome.trim(), equipa_habitual_id: equipa, morada: m }).select().single();
     if (error) throw error;
     return j.id;
   }
@@ -174,6 +187,16 @@ export default function EditorIntervencao({ ocorrencia, intervencao, excecao, no
               {jardimNome.trim() && !jardimEscolhido && <span className="mudo">Jardim novo: é criado ao guardar.</span>}
               {jardimEscolhido?.cliente_id && ref.cliente[jardimEscolhido.cliente_id]?.nome !== jardimEscolhido.nome && <span className="mudo">Cliente: {ref.cliente[jardimEscolhido.cliente_id]?.nome}</span>}
             </div>
+            {jardimNome.trim() && (
+              <div className="campo">
+                <label className="etq" htmlFor="lc">Localização</label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input id="lc" value={morada} onChange={(e) => setMorada(e.target.value)} placeholder="Morada do jardim (rua, número, localidade)" style={{ flex: 1, minWidth: 0 }} />
+                  {mapa && <a className="btn peq" href={mapa} target="_blank" rel="noreferrer" style={{ alignSelf: 'stretch', minHeight: 44 }}>Mapa</a>}
+                </div>
+                <span className="mudo" style={{ fontSize: 13 }}>É a morada da ficha do jardim em Clientes e jardins. Se a mudares aqui, muda lá também, ao guardar.</span>
+              </div>
+            )}
             <div className="campo">
               <span className="etq">Equipa</span>
               <div className="chips">
