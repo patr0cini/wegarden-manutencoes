@@ -4,7 +4,7 @@ import { supabase } from './supabase.js';
 // tabelas pequenas usadas em todo o lado
 const Ctx = createContext(null);
 
-export function ReferenciasProvider({ children }) {
+export function ReferenciasProvider({ children, papel = null }) {
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState(null);
 
@@ -34,8 +34,10 @@ export function ReferenciasProvider({ children }) {
       feriadoNacionalSet: new Set(dados.feriados.filter((f) => !f.concelho).map((f) => f.data)),
       feriadoNome: Object.fromEntries(dados.feriados.map((f) => [f.data, f.nome])),
       recarregar: carregar,
+      papel,
+      veValores: papel === 'direcao' || papel === 'escritorio',
     };
-  }, [dados, carregar]);
+  }, [dados, carregar, papel]);
 
   if (erro) return <div className="centro"><div className="erro-caixa">Não foi possível carregar os dados: {erro}</div></div>;
   if (!valor) return <div className="centro mudo">A carregar…</div>;

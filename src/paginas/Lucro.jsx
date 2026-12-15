@@ -4,7 +4,7 @@ import { useReferencias } from '../lib/referencias.jsx';
 import { hojeLisboa, isoDia, somaDias, deLocal, dataCurta } from '../lib/datas.js';
 
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-const SEPARADORES = [['lucro', 'Lucro'], ['avencas', 'Avenças'], ['custos', 'Custo por hora'], ['contratos', 'Contratos']];
+const SEPARADORES = [['lucro', 'Lucro'], ['avencas', 'Avenças'], ['extra', 'Materiais e deslocações'], ['custos', 'Custo por hora'], ['contratos', 'Contratos']];
 const eur = (n) => (n == null ? '—' : n.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €');
 const eur0 = (n) => (n == null ? '—' : Math.round(n).toLocaleString('pt-PT') + ' €');
 const num = (s) => { const n = Number(String(s).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
@@ -21,6 +21,7 @@ export default function Lucro() {
       </div>
       {sep === 'lucro' && <SepLucro />}
       {sep === 'avencas' && <SepAvencas />}
+      {sep === 'extra' && <SepExtra />}
       {sep === 'custos' && <SepCustos />}
       {sep === 'contratos' && <SepContratos />}
     </>
@@ -53,15 +54,17 @@ function SepLucro() {
     if (!dados) return [];
     const porJardim = {};
     for (const x of dados) {
-      const j = (porJardim[x.jardim_id] ||= { jardim_id: x.jardim_id, meses: {}, horas: 0, custo: 0, faturado: 0, tipo: x.tipo });
-      j.meses[x.mes] = { horas: +x.horas, custo: +x.custo, faturado: +x.faturado, lucro: +x.faturado - +x.custo };
-      j.horas += +x.horas; j.custo += +x.custo; j.faturado += +x.faturado;
+      const j = (porJardim[x.jardim_id] ||= { jardim_id: x.jardim_id, meses: {}, horas: 0, custo: 0, faturado: 0, extra: 0, tipo: x.tipo });
+      const ex = +(x.extra || 0);
+      j.meses[x.mes] = { horas: +x.horas, custo: +x.custo, faturado: +x.faturado, extra: ex, lucro: +x.faturado - +x.custo - ex };
+      j.horas += +x.horas; j.custo += +x.custo; j.faturado += +x.faturado; j.extra += ex;
     }
-    const atual = (jid) => avencas.filter((a) => a.jardim_id === jid && !a.ate).sort((a, b) => (a.desde < b.desde ? 1 : -1))[0];
+    const hj = isoDia(hojeLisboa());
+    const atual = (jid) => avencas.filter((a) => a.jardim_id === jid && a.desde <= hj && (!a.ate || a.ate >= hj))[0] || avencas.filter((a) => a.jardim_id === jid && !a.ate).sort((a, b) => (a.desde < b.desde ? 1 : -1))[0];
     const lista = Object.values(porJardim).map((j) => {
       const jd = ref.jardim[j.jardim_id];
       const av = atual(j.jardim_id);
-      return { ...j, nome: jd?.nome || '?', cliente_id: jd?.cliente_id, equipa_id: jd?.equipa_habitual_id, avenca: av ? +av.valor_mensal : null, ideais: av?.horas_ideais ? +av.horas_ideais : null, lucro: j.faturado - j.custo, nMeses: Object.keys(j.meses).length };
+      return { ...j, nome: jd?.nome || '?', cliente_id: jd?.cliente_id, equipa_id: jd?.equipa_habitual_id, avenca: av ? +av.valor_mensal : null, ideais: av?.horas_ideais ? +av.horas_ideais : null, lucro: j.faturado - j.custo - j.extra, nMeses: Object.keys(j.meses).length };
     }).filter((j) => !equipa || j.equipa_id === equipa);
     // agrupar por cliente quando o cliente tem mais de um jardim
     const grupos = {};
@@ -69,15 +72,15 @@ function SepLucro() {
     const out = [];
     for (const [cid, js] of Object.entries(grupos)) {
       if (js.length === 1) { out.push({ ...js[0], chave: js[0].jardim_id }); continue; }
-      const soma = { chave: 'c' + cid, grupo: true, nome: ref.cliente[cid]?.nome || 'Cliente', filhos: js, meses: {}, horas: 0, custo: 0, faturado: 0, avenca: 0, ideais: 0, equipa_id: js[0].equipa_id };
+      const soma = { chave: 'c' + cid, grupo: true, nome: ref.cliente[cid]?.nome || 'Cliente', filhos: js, meses: {}, horas: 0, custo: 0, faturado: 0, extra: 0, avenca: 0, ideais: 0, equipa_id: js[0].equipa_id };
       for (const j of js) {
-        soma.horas += j.horas; soma.custo += j.custo; soma.faturado += j.faturado; soma.avenca += j.avenca || 0; soma.ideais += j.ideais || 0;
+        soma.horas += j.horas; soma.custo += j.custo; soma.faturado += j.faturado; soma.extra += j.extra; soma.avenca += j.avenca || 0; soma.ideais += j.ideais || 0;
         for (const [m, v] of Object.entries(j.meses)) {
-          const s = (soma.meses[m] ||= { horas: 0, custo: 0, faturado: 0, lucro: 0 });
-          s.horas += v.horas; s.custo += v.custo; s.faturado += v.faturado; s.lucro += v.lucro;
+          const s = (soma.meses[m] ||= { horas: 0, custo: 0, faturado: 0, extra: 0, lucro: 0 });
+          s.horas += v.horas; s.custo += v.custo; s.faturado += v.faturado; s.extra += v.extra; s.lucro += v.lucro;
         }
       }
-      soma.lucro = soma.faturado - soma.custo;
+      soma.lucro = soma.faturado - soma.custo - soma.extra;
       soma.nMeses = Math.max(...js.map((j) => j.nMeses));
       out.push(soma);
     }
@@ -86,15 +89,15 @@ function SepLucro() {
   }, [dados, avencas, ordem, equipa, ref]);
 
   const meses = Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => linhas.some((l) => l.meses[m]));
-  const tot = linhas.reduce((s, l) => ({ f: s.f + l.faturado, c: s.c + l.custo, h: s.h + l.horas }), { f: 0, c: 0, h: 0 });
+  const tot = linhas.reduce((s, l) => ({ f: s.f + l.faturado, c: s.c + l.custo, e: s.e + l.extra, h: s.h + l.horas }), { f: 0, c: 0, e: 0, h: 0 });
   const prejuizo = linhas.filter((l) => l.lucro < 0).length;
 
   function exportar() {
-    const cab = ['Cliente / jardim', 'Equipa', 'Avença (s/ IVA)', ...meses.flatMap((m) => [`${MESES[m - 1]} horas`, `${MESES[m - 1]} custo`, `${MESES[m - 1]} lucro`]), 'Horas', 'Faturado', 'Custo', 'Lucro', '% lucro'];
+    const cab = ['Cliente / jardim', 'Equipa', 'Avença (s/ IVA)', ...meses.flatMap((m) => [`${MESES[m - 1]} horas`, `${MESES[m - 1]} custo`, `${MESES[m - 1]} lucro`]), 'Horas', 'Faturado', 'Custo das horas', 'Materiais e deslocações', 'Lucro', '% lucro'];
     const fmt = (n) => (n == null ? '' : String(Math.round(n * 100) / 100).replace('.', ','));
     const rows = [];
     for (const l of linhas) for (const x of l.grupo ? [l, ...l.filhos] : [l]) {
-      rows.push([(x !== l ? '   ' : '') + x.nome, ref.equipa[x.equipa_id]?.nome || '', fmt(x.avenca), ...meses.flatMap((m) => [fmt(x.meses[m]?.horas), fmt(x.meses[m]?.custo), fmt(x.meses[m]?.lucro)]), fmt(x.horas), fmt(x.faturado), fmt(x.custo), fmt(x.lucro), x.faturado ? fmt((x.lucro / x.faturado) * 100) : '']);
+      rows.push([(x !== l ? '   ' : '') + x.nome, ref.equipa[x.equipa_id]?.nome || '', fmt(x.avenca), ...meses.flatMap((m) => [fmt(x.meses[m]?.horas), fmt(x.meses[m]?.custo), fmt(x.meses[m]?.lucro)]), fmt(x.horas), fmt(x.faturado), fmt(x.custo), fmt(x.extra), fmt(x.lucro), x.faturado ? fmt((x.lucro / x.faturado) * 100) : '']);
     }
     const csv = '﻿' + [cab, ...rows].map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(';')).join('\r\n');
     const a = document.createElement('a');
@@ -113,11 +116,12 @@ function SepLucro() {
       <td className="n">{l.avenca ? eur(l.avenca) : <span className="pilula aviso">sem avença</span>}</td>
       {meses.map((m) => {
         const v = l.meses[m];
-        return <td key={m} className="n" style={{ color: v ? corLucro(v.lucro) : undefined }} title={v ? `${v.horas.toLocaleString('pt-PT')} h · custo ${eur(v.custo)} · faturado ${eur(v.faturado)}` : ''}>{v ? eur0(v.lucro) : ''}</td>;
+        return <td key={m} className="n" style={{ color: v ? corLucro(v.lucro) : undefined }} title={v ? `${v.horas.toLocaleString('pt-PT')} h · custo ${eur(v.custo)}${v.extra ? ' · materiais e deslocações ' + eur(v.extra) : ''} · faturado ${eur(v.faturado)}` : ''}>{v ? eur0(v.lucro) : ''}</td>;
       })}
       <td className="n" title={l.ideais ? `ideal: ${l.ideais * l.nMeses} h` : ''}>{l.horas.toLocaleString('pt-PT')}{l.ideais ? <span className="mudo"> / {(l.ideais * l.nMeses).toLocaleString('pt-PT')}</span> : ''}</td>
       <td className="n">{eur0(l.faturado)}</td>
       <td className="n">{eur0(l.custo)}</td>
+      <td className="n">{l.extra ? eur0(l.extra) : <span className="mudo">—</span>}</td>
       <td className="n" style={{ fontWeight: 700, color: corLucro(l.lucro) }}>{eur0(l.lucro)}</td>
       <td className="n" style={{ color: corLucro(l.lucro) }}>{l.faturado ? Math.round((l.lucro / l.faturado) * 100) + '%' : '—'}</td>
     </tr>
@@ -139,13 +143,14 @@ function SepLucro() {
           <div className="kpis">
             <div className="cartao"><div className="mudo">Faturado</div><div className="kv">{eur0(tot.f)}</div></div>
             <div className="cartao"><div className="mudo">Custo das horas</div><div className="kv">{eur0(tot.c)}</div></div>
-            <div className="cartao"><div className="mudo">Lucro</div><div className="kv" style={{ color: corLucro(tot.f - tot.c) }}>{eur0(tot.f - tot.c)}</div></div>
-            <div className="cartao"><div className="mudo">Margem</div><div className="kv">{tot.f ? Math.round(((tot.f - tot.c) / tot.f) * 100) + '%' : '—'}</div></div>
+            <div className="cartao"><div className="mudo">Materiais e deslocações</div><div className="kv">{eur0(tot.e)}</div></div>
+            <div className="cartao"><div className="mudo">Lucro</div><div className="kv" style={{ color: corLucro(tot.f - tot.c - tot.e) }}>{eur0(tot.f - tot.c - tot.e)}</div></div>
+            <div className="cartao"><div className="mudo">Margem</div><div className="kv">{tot.f ? Math.round(((tot.f - tot.c - tot.e) / tot.f) * 100) + '%' : '—'}</div></div>
             <div className="cartao"><div className="mudo">Com prejuízo</div><div className="kv" style={{ color: prejuizo ? 'var(--erro)' : undefined }}>{prejuizo}</div></div>
           </div>
           <div className="cartao" style={{ padding: 0, overflowX: 'auto' }}>
             <table className="t tn">
-              <thead><tr><th>Cliente / jardim</th><th>Equipa</th><th className="n">Avença</th>{meses.map((m) => <th key={m} className="n">{MESES[m - 1]}</th>)}<th className="n">Horas</th><th className="n">Faturado</th><th className="n">Custo</th><th className="n">Lucro</th><th className="n">%</th></tr></thead>
+              <thead><tr><th>Cliente / jardim</th><th>Equipa</th><th className="n">Avença</th>{meses.map((m) => <th key={m} className="n">{MESES[m - 1]}</th>)}<th className="n">Horas</th><th className="n">Faturado</th><th className="n">Custo horas</th><th className="n">Mat. e desl.</th><th className="n">Lucro</th><th className="n">%</th></tr></thead>
               <tbody>
                 {linhas.map((l) => (
                   <React.Fragment key={l.chave}>
@@ -156,7 +161,7 @@ function SepLucro() {
               </tbody>
             </table>
           </div>
-          <p className="mudo" style={{ margin: 0, fontSize: 13 }}>Lucro do mês = avença sem IVA − horas registadas × custo por hora da equipa. Contratos (Templo, OGC, Monview): faturado e custo de pessoal do mês, no separador Contratos. Passa o rato por cima de um mês para ver horas, custo e faturado.</p>
+          <p className="mudo" style={{ margin: 0, fontSize: 13 }}>Lucro do mês = avença sem IVA − horas registadas × custo por hora da equipa − materiais e deslocações do mês. Contratos (Templo, OGC, Monview): faturado e custo de pessoal do mês, no separador Contratos. Passa o rato por cima de um mês para ver horas, custo e faturado.</p>
         </>
       )}
     </>
@@ -170,6 +175,7 @@ function SepAvencas() {
   const [avencas, setAvencas] = useState(null);
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState(null); // {jardim, valor, horas, desde, notas}
+  const [anual, setAnual] = useState(false);
   const [msg, setMsg] = useState(null);
 
   const carregar = useCallback(() => supabase.from('mnt_avencas').select('*').order('desde').then(({ data }) => setAvencas(data || [])), []);
@@ -238,7 +244,9 @@ function SepAvencas() {
       <div className="acoes">
         <input className="btn" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Procurar jardim ou cliente…" aria-label="Procurar" style={{ minWidth: 260, fontWeight: 400 }} />
         <span className="mudo">Total mensal em vigor: <strong>{eur(total)}</strong> sem IVA · {sem} jardins sem avença</span>
+        <button className="btn" onClick={() => setAnual(true)} style={{ marginLeft: 'auto' }}>Atualização anual…</button>
       </div>
+      {anual && <AtualizacaoAnual avencas={avencas} aoFechar={(r) => { setAnual(false); if (r) { setMsg({ ok: r }); carregar(); } }} />}
       {msg?.ok && <div className="ok-caixa">{msg.ok}</div>}
       {msg?.erro && <div className="erro-caixa">{msg.erro}</div>}
       <div className="cartao" style={{ padding: 0, overflowX: 'auto' }}>
@@ -253,7 +261,7 @@ function SepAvencas() {
                   <td style={{ fontWeight: 600 }}>{j.nome}{j.tipo_custo === 'contrato' && <span className="pilula" style={{ marginLeft: 6 }}>contrato</span>}</td>
                   <td className="mudo">{ref.cliente[j.cliente_id]?.nome !== j.nome ? ref.cliente[j.cliente_id]?.nome : ''}</td>
                   <td className="mudo">{ref.equipa[j.equipa_habitual_id]?.nome || ''}</td>
-                  <td className="n">{a ? eur(+a.valor_mensal) : <span className="pilula aviso">sem avença</span>}</td>
+                  <td className="n">{a ? eur(+a.valor_mensal) : <span className="pilula aviso">sem avença</span>}{a && a.desde > isoDia(hojeLisboa()) && <div className="mudo" style={{ fontSize: 12 }}>começa {dataCurta(deLocal(a.desde))} {a.desde.slice(0, 4)}</div>}</td>
                   <td className="n">{a?.horas_ideais ? (+a.horas_ideais).toLocaleString('pt-PT') : ''}</td>
                   <td className="mudo" title={h.length > 1 ? h.map((x) => `${x.desde}: ${eur(+x.valor_mensal)}`).join('\n') : ''}>{a ? dataCurta(deLocal(a.desde)) + ' ' + a.desde.slice(0, 4) : ''}{h.length > 1 ? ` · ${h.length - 1} anterior(es)` : ''}</td>
                   <td><button className="btn peq" onClick={() => setEdit({ jardim: j, valor: a ? String(a.valor_mensal).replace('.', ',') : '', horas: a?.horas_ideais ? String(a.horas_ideais).replace('.', ',') : '', desde: a ? a.desde : '2027-01-01', notas: a?.notas || '', tipo: j.tipo_custo })}>{a ? 'Alterar' : 'Definir'}</button></td>
@@ -296,6 +304,142 @@ function SepAvencas() {
           </div>
         </div>
       )}
+    </>
+  );
+}
+
+// atualização de todas as avenças em vigor de uma só vez (ex.: +3% a partir de 1 de janeiro)
+function AtualizacaoAnual({ avencas, aoFechar }) {
+  const ref = useReferencias();
+  const ano = hojeLisboa().getUTCFullYear() + 1;
+  const [pct, setPct] = useState('3');
+  const [desde, setDesde] = useState(`${ano}-01-01`);
+  const [arred, setArred] = useState('0.01');
+  const [fora, setFora] = useState(() => new Set());
+  const [a, setA] = useState(false);
+  const [erro, setErro] = useState(null);
+  const p = num(pct);
+  const emVigor = avencas.filter((x) => !x.ate && ref.jardim[x.jardim_id]?.ativo);
+  const novo = (v) => { const r = +arred; return Math.round((+v * (1 + (p || 0) / 100)) / r) * r; };
+  const lista = emVigor.map((x) => ({ x, j: ref.jardim[x.jardim_id], ja: x.desde >= desde })).sort((u, w) => u.j.nome.localeCompare(w.j.nome, 'pt'));
+  const aplicar = lista.filter((l) => !l.ja && !fora.has(l.x.id));
+  const antes = aplicar.reduce((s, l) => s + +l.x.valor_mensal, 0);
+  const depois = aplicar.reduce((s, l) => s + novo(l.x.valor_mensal), 0);
+
+  async function confirmar() {
+    if (p == null || p <= -100 || p > 100) { setErro('Percentagem inválida.'); return; }
+    setA(true);
+    setErro(null);
+    try {
+      const vespera = isoDia(somaDias(deLocal(desde), -1));
+      for (const l of aplicar) {
+        const r1 = await supabase.from('mnt_avencas').update({ ate: vespera }).eq('id', l.x.id);
+        if (r1.error) throw r1.error;
+        const r2 = await supabase.from('mnt_avencas').insert({ jardim_id: l.x.jardim_id, valor_mensal: novo(l.x.valor_mensal), horas_ideais: l.x.horas_ideais, desde, notas: `Atualização anual ${p > 0 ? '+' : ''}${String(p).replace('.', ',')}%` });
+        if (r2.error) throw r2.error;
+      }
+      aoFechar(`${aplicar.length} avenças atualizadas ${p > 0 ? '+' : ''}${String(p).replace('.', ',')}% a partir de ${dataCurta(deLocal(desde))} ${desde.slice(0, 4)}. Os valores anteriores ficam no histórico de cada jardim.`);
+    } catch (e) { setErro(mensagemErro(e) + ' — as avenças já tratadas ficaram atualizadas; volta a abrir para ver as que faltam.'); setA(false); }
+  }
+
+  return (
+    <div className="veu" style={{ alignItems: 'center' }}>
+      <div className="janela" role="dialog" aria-modal="true" aria-label="Atualização anual das avenças" style={{ width: 'min(760px, 100%)' }}>
+        <div className="topo"><div><div className="sobre">Avenças em vigor</div><h1>Atualização anual</h1></div><button className="btn" onClick={() => aoFechar(null)} disabled={a}>Fechar</button></div>
+        <div className="linha3">
+          <div className="campo"><label className="etq" htmlFor="aa-p">Aumento (%)</label><input id="aa-p" inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} /></div>
+          <div className="campo"><label className="etq" htmlFor="aa-d">A partir de</label><input id="aa-d" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></div>
+          <div className="campo"><label className="etq" htmlFor="aa-r">Arredondar a</label><select id="aa-r" value={arred} onChange={(e) => setArred(e.target.value)}><option value="0.01">cêntimo</option><option value="0.5">50 cêntimos</option><option value="1">euro</option><option value="5">5 euros</option></select></div>
+        </div>
+        <div className="ok-caixa">{aplicar.length} avenças · total mensal {eur(antes)} → <strong>{eur(depois)}</strong> (+{eur(depois - antes)}). Cada avença fecha na véspera e abre uma nova com o valor atualizado.</div>
+        <div style={{ maxHeight: '45vh', overflow: 'auto', border: '1px solid var(--linha)', borderRadius: 10 }}>
+          <table className="t tn">
+            <thead><tr><th></th><th>Jardim</th><th className="n">Atual</th><th className="n">Novo</th></tr></thead>
+            <tbody>
+              {lista.map((l) => (
+                <tr key={l.x.id} style={{ opacity: l.ja || fora.has(l.x.id) ? 0.5 : 1 }}>
+                  <td><input type="checkbox" disabled={l.ja} checked={!l.ja && !fora.has(l.x.id)} aria-label={'Atualizar ' + l.j.nome} onChange={() => setFora((f) => { const n = new Set(f); n.has(l.x.id) ? n.delete(l.x.id) : n.add(l.x.id); return n; })} /></td>
+                  <td>{l.j.nome}{l.ja && <span className="mudo"> · já começa nesta data</span>}</td>
+                  <td className="n">{eur(+l.x.valor_mensal)}</td>
+                  <td className="n">{l.ja ? '—' : eur(novo(l.x.valor_mensal))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {erro && <div className="erro-caixa">{erro}</div>}
+        <div className="acoes" style={{ justifyContent: 'flex-end' }}>
+          <button className="btn" onClick={() => aoFechar(null)} disabled={a}>Cancelar</button>
+          <button className="btn prim" onClick={confirmar} disabled={a || !aplicar.length}>{a ? 'A atualizar…' : `Atualizar ${aplicar.length} avenças`}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------- materiais e deslocações ----------------
+
+export const TIPOS_CUSTO = { material: 'Material', deslocacao: 'Deslocação', subempreitada: 'Subempreitada', outro: 'Outro' };
+
+function SepExtra() {
+  const ref = useReferencias();
+  const hoje = hojeLisboa();
+  const [mes, setMes] = useState(isoDia(hoje).slice(0, 7));
+  const [lista, setLista] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [f, setF] = useState({ jardim: '', data: isoDia(hoje), tipo: 'material', descricao: '', quantidade: '', valor: '' });
+  const ini = mes + '-01';
+  const fim = isoDia(somaDias(new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 1)), -1));
+  const carregar = useCallback(() => supabase.from('mnt_custos').select('*').gte('data', ini).lte('data', fim).order('data', { ascending: false }).then(({ data, error }) => { if (error) setMsg({ erro: mensagemErro(error) }); setLista(data || []); }), [ini, fim]);
+  useEffect(() => { carregar(); }, [carregar]);
+
+  async function juntar() {
+    setMsg(null);
+    const j = ref.jardins.find((x) => x.nome.toLowerCase() === f.jardim.trim().toLowerCase());
+    const v = num(f.valor);
+    if (!j) { setMsg({ erro: 'Escolhe um jardim da lista.' }); return; }
+    if (v == null || v < 0) { setMsg({ erro: 'Indica o valor (sem IVA).' }); return; }
+    if (!f.descricao.trim()) { setMsg({ erro: 'Descreve o custo (ex.: 10 sacos de terra, gasóleo).' }); return; }
+    const { error } = await supabase.from('mnt_custos').insert({ jardim_id: j.id, data: f.data, tipo: f.tipo, descricao: f.descricao.trim(), quantidade: num(f.quantidade), valor: v });
+    if (error) { setMsg({ erro: mensagemErro(error) }); return; }
+    setF({ ...f, descricao: '', quantidade: '', valor: '' });
+    setMsg({ ok: 'Custo juntado a ' + j.nome + '.' });
+    if (f.data >= ini && f.data <= fim) carregar();
+  }
+  async function apagar(x) {
+    if (!window.confirm(`Apagar “${x.descricao}” (${eur(+x.valor)})?`)) return;
+    const { error } = await supabase.from('mnt_custos').delete().eq('id', x.id);
+    if (error) { setMsg({ erro: mensagemErro(error) }); return; }
+    carregar();
+  }
+  const total = (lista || []).reduce((s, x) => s + +x.valor, 0);
+  return (
+    <>
+      <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <h2>Juntar custo</h2>
+        <div className="extra-form">
+          <div className="campo"><label className="etq" htmlFor="cx-j">Jardim</label><input id="cx-j" list="cx-jardins" value={f.jardim} onChange={(e) => setF({ ...f, jardim: e.target.value })} autoComplete="off" /><datalist id="cx-jardins">{ref.jardins.map((j) => <option key={j.id} value={j.nome} />)}</datalist></div>
+          <div className="campo"><label className="etq" htmlFor="cx-d">Data</label><input id="cx-d" type="date" value={f.data} onChange={(e) => setF({ ...f, data: e.target.value })} /></div>
+          <div className="campo"><label className="etq" htmlFor="cx-t">Tipo</label><select id="cx-t" value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value })}>{Object.entries(TIPOS_CUSTO).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>
+          <div className="campo" style={{ flex: '2 1 220px' }}><label className="etq" htmlFor="cx-x">Descrição</label><input id="cx-x" value={f.descricao} onChange={(e) => setF({ ...f, descricao: e.target.value })} placeholder="ex.: 10 sacos de terra vegetal" /></div>
+          <div className="campo" style={{ flex: '0 1 90px' }}><label className="etq" htmlFor="cx-q">Quant.</label><input id="cx-q" inputMode="decimal" value={f.quantidade} onChange={(e) => setF({ ...f, quantidade: e.target.value })} /></div>
+          <div className="campo" style={{ flex: '0 1 120px' }}><label className="etq" htmlFor="cx-v">Valor s/ IVA (€)</label><input id="cx-v" inputMode="decimal" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} /></div>
+          <button className="btn prim" onClick={juntar} style={{ alignSelf: 'flex-end' }}>Juntar</button>
+        </div>
+        <span className="mudo" style={{ fontSize: 13 }}>Entra no lucro do jardim no mês da data. Também se pode juntar a partir de um registo de visita (Registos das equipas › Editar).</span>
+      </section>
+      {msg?.ok && <div className="ok-caixa">{msg.ok}</div>}
+      {msg?.erro && <div className="erro-caixa">{msg.erro}</div>}
+      <div className="acoes"><input type="month" className="btn" value={mes} onChange={(e) => e.target.value && setMes(e.target.value)} aria-label="Mês" /><span className="mudo">{lista ? `${lista.length} custos · ${eur(total)}` : ''}</span></div>
+      <div className="cartao" style={{ padding: 0, overflowX: 'auto' }}>
+        <table className="t">
+          <thead><tr><th>Data</th><th>Jardim</th><th>Tipo</th><th>Descrição</th><th className="n">Quant.</th><th className="n">Valor</th><th></th></tr></thead>
+          <tbody>{(lista || []).map((x) => (
+            <tr key={x.id}><td>{dataCurta(deLocal(x.data))}</td><td>{ref.jardim[x.jardim_id]?.nome}</td><td>{TIPOS_CUSTO[x.tipo]}</td><td>{x.descricao}{x.registo_id && <span className="mudo"> · de um registo</span>}</td><td className="n">{x.quantidade != null ? (+x.quantidade).toLocaleString('pt-PT') : ''}</td><td className="n">{eur(+x.valor)}</td><td><button className="btn peq perigo" onClick={() => apagar(x)}>Apagar</button></td></tr>
+          ))}</tbody>
+        </table>
+        {lista && !lista.length && <p className="mudo" style={{ padding: 16 }}>Sem custos neste mês.</p>}
+      </div>
     </>
   );
 }

@@ -6,6 +6,8 @@ import { deLocal, hora, dataLonga, duracaoTexto } from '../lib/datas.js';
 import EditorRegisto from '../componentes/EditorRegisto.jsx';
 import { ListaIndicacoes } from '../componentes/ListaIndicacoes.jsx';
 import { localizarJardim } from '../lib/geo.js';
+import { urlFotoRegisto, momentoFoto } from '../lib/fotosRegisto.js';
+import ListaHistorico from '../componentes/Historico.jsx';
 
 export default function Jardim({ id }) {
   const ref = useReferencias();
@@ -129,11 +131,16 @@ export default function Jardim({ id }) {
                 </div>
                 {r.trabalhos?.length > 0 && <div style={{ fontSize: 14 }}>{r.trabalhos.join(', ')}</div>}
                 {r.notas && <div style={{ fontSize: 14 }}>{r.notas}</div>}
+                {r.fotos?.length > 0 && <div className="fotos-linha">{r.fotos.map((c) => <a key={c} href={urlFotoRegisto(c)} target="_blank" rel="noreferrer" title={momentoFoto(c)}><img src={urlFotoRegisto(c)} alt={'Fotografia ' + momentoFoto(c)} loading="lazy" /></a>)}</div>}
               </div>
             ))}
           </section>
         </div>
       </div>
+      <details className="cartao" style={{ marginTop: 16 }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Histórico de alterações deste jardim</summary>
+        <div style={{ marginTop: 10 }}><ListaHistorico jardimId={id} limite={30} /></div>
+      </details>
       {aberto && <EditorRegisto registo={aberto} aoFechar={(mudou) => { setAberto(null); if (mudou) setVersao(versao + 1); }} />}
     </>
   );

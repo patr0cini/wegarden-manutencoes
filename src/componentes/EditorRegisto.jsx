@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { urlFotoRegisto, momentoFoto } from '../lib/fotosRegisto.js';
+import { TIPOS_CUSTO } from '../paginas/Lucro.jsx';
 import { supabase, mensagemErro } from '../lib/supabase.js';
 import { useReferencias } from '../lib/referencias.jsx';
 import { hojeLisboa, isoDia, dataLonga, deLocal } from '../lib/datas.js';
@@ -133,7 +135,14 @@ export default function EditorRegisto({ registo, aoFechar }) {
             </select>
           </div>
           <div className="campo"><label className="etq" htmlFor="rn">Notas</label><textarea id="rn" value={notas} onChange={(e) => setNotas(e.target.value)} /></div>
+          {r.fotos?.length > 0 && (
+            <div className="campo">
+              <span className="etq">Fotografias da equipa</span>
+              <div className="fotos-linha">{r.fotos.map((c) => <a key={c} href={urlFotoRegisto(c)} target="_blank" rel="noreferrer" title={momentoFoto(c)}><img src={urlFotoRegisto(c)} alt={'Fotografia ' + momentoFoto(c)} style={{ width: 96, height: 96 }} /></a>)}</div>
+            </div>
+          )}
         </section>
+        {!novo && ref.veValores && <CustosDoRegisto r={r} />}
         {erro && <div className="erro-caixa" role="alert">{erro}</div>}
         <div className="acoes" style={{ justifyContent: 'space-between' }}>
           <div>{!novo && <button className="btn perigo" onClick={() => setConfirmar(true)} disabled={a}>Apagar registo…</button>}</div>
@@ -156,5 +165,50 @@ export default function EditorRegisto({ registo, aoFechar }) {
         </div>
       )}
     </div>
+  );
+}
+
+// materiais e deslocações desta visita (entram no lucro do jardim)
+function CustosDoRegisto({ r }) {
+  const [lista, setLista] = useState([]);
+  const [f, setF] = useState({ tipo: 'material', descricao: '', quantidade: '', valor: '' });
+  const [erro, setErro] = useState(null);
+  const num = (s) => { const n = Number(String(s).replace(/\s/g, '').replace(',', '.')); return s === '' || !Number.isFinite(n) ? null : n; };
+  const carregar = () => supabase.from('mnt_custos').select('*').eq('registo_id', r.id).order('criado_em').then(({ data }) => setLista(data || []));
+  useEffect(() => { carregar(); }, [r.id]);
+  async function juntar() {
+    setErro(null);
+    const v = num(f.valor);
+    if (!f.descricao.trim() || v == null) { setErro('Indica a descrição e o valor.'); return; }
+    const { error } = await supabase.from('mnt_custos').insert({ jardim_id: r.jardim_id, registo_id: r.id, data: r.data, tipo: f.tipo, descricao: f.descricao.trim(), quantidade: num(f.quantidade), valor: v });
+    if (error) { setErro(mensagemErro(error)); return; }
+    setF({ ...f, descricao: '', quantidade: '', valor: '' });
+    carregar();
+  }
+  async function apagar(x) {
+    const { error } = await supabase.from('mnt_custos').delete().eq('id', x.id);
+    if (error) setErro(mensagemErro(error)); else carregar();
+  }
+  const eur = (n) => (+n).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  return (
+    <section className="cartao" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <h2 style={{ fontSize: 17 }}>Materiais e deslocações desta visita</h2>
+      {lista.map((x) => (
+        <div key={x.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span style={{ flex: 1 }}>{TIPOS_CUSTO[x.tipo]} · {x.descricao}{x.quantidade != null ? ` · ${(+x.quantidade).toLocaleString('pt-PT')}` : ''}</span>
+          <strong>{eur(x.valor)}</strong>
+          <button className="btn peq" onClick={() => apagar(x)} aria-label={'Apagar ' + x.descricao}>×</button>
+        </div>
+      ))}
+      <div className="extra-form">
+        <div className="campo" style={{ flex: '0 1 140px' }}><label className="etq" htmlFor="rc-t">Tipo</label><select id="rc-t" value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value })}>{Object.entries(TIPOS_CUSTO).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>
+        <div className="campo" style={{ flex: '2 1 200px' }}><label className="etq" htmlFor="rc-x">Descrição</label><input id="rc-x" value={f.descricao} onChange={(e) => setF({ ...f, descricao: e.target.value })} placeholder="ex.: adubo, portagem" /></div>
+        <div className="campo" style={{ flex: '0 1 80px' }}><label className="etq" htmlFor="rc-q">Quant.</label><input id="rc-q" inputMode="decimal" value={f.quantidade} onChange={(e) => setF({ ...f, quantidade: e.target.value })} /></div>
+        <div className="campo" style={{ flex: '0 1 110px' }}><label className="etq" htmlFor="rc-v">Valor s/ IVA</label><input id="rc-v" inputMode="decimal" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} /></div>
+        <button className="btn" onClick={juntar} style={{ alignSelf: 'flex-end' }}>Juntar</button>
+      </div>
+      {erro && <div className="erro-caixa">{erro}</div>}
+      <span className="mudo" style={{ fontSize: 13 }}>Guarda-se logo, sem precisar de carregar em Guardar. Entra no lucro do jardim.</span>
+    </section>
   );
 }

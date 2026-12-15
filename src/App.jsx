@@ -12,6 +12,7 @@ import Acessos from './paginas/Acessos.jsx';
 import EquipaLink from './paginas/EquipaLink.jsx';
 import Lucro from './paginas/Lucro.jsx';
 import Alertas, { ContadorAlertas } from './paginas/Alertas.jsx';
+import Historico from './paginas/Historico.jsx';
 import ProcuraRapida from './componentes/ProcuraRapida.jsx';
 
 const NOMES_PAPEL = { direcao: 'Direção', escritorio: 'Escritório', diretor_manutencoes: 'Diretor de manutenções' };
@@ -67,7 +68,7 @@ function Interno({ rota }) {
   ];
   const veValores = papel === 'direcao' || papel === 'escritorio';
   if (veValores) menu.splice(4, 0, ['/lucro', 'Avenças e lucro']);
-  if (papel === 'direcao') menu.push(['/acessos', 'Acessos']);
+  if (papel === 'direcao') menu.push(['/historico', 'Histórico'], ['/acessos', 'Acessos']);
   const ativo = (c) => (c === '/' ? rota === '/' || rota.startsWith('/planeamento') : rota.startsWith(c));
 
   let pagina = <Planeamento />;
@@ -77,11 +78,12 @@ function Interno({ rota }) {
   else if (rota.startsWith('/registos')) pagina = <Registos />;
   else if (rota.startsWith('/alertas')) pagina = <Alertas />;
   else if (rota.startsWith('/acessos') && papel === 'direcao') pagina = <Acessos />;
+  else if (rota.startsWith('/historico') && papel === 'direcao') pagina = <Historico />;
   else if (rota.startsWith('/lucro') && veValores) pagina = <Lucro />;
 
   const atual = menu.find(([c]) => ativo(c))?.[1] || '';
   return (
-    <ReferenciasProvider>
+    <ReferenciasProvider papel={papel}>
       <div className="app">
         <header className="barra-movel">
           <img src="./logo-branco.svg" alt="We Garden" />

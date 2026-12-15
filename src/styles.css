@@ -417,3 +417,14 @@ table.carga .fer { color: var(--erro); font-weight: 600; font-size: 11px; text-t
 .foto-mini img { width: 76px; height: 76px; object-fit: cover; border-radius: 8px; cursor: pointer; }
 .foto-mini small { font-size: 11px; color: var(--grafite); }
 .foto-mini button { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: #333; color: #fff; line-height: 1; }
+.filtros { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.fotos-linha { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+.fotos-linha button { padding: 0; border: 0; background: none; }
+.fotos-linha img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; display: block; }
+.extra-form { display: flex; gap: 10px; flex-wrap: wrap; }
+.extra-form .campo { flex: 1 1 150px; }
+.historico { display: flex; flex-direction: column; gap: 2px; }
+.hist-linha { display: grid; grid-template-columns: 110px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--linha); font-size: 14px; }
+.hist-quando { color: var(--grafite); font-variant-numeric: tabular-nums; }
+.hist-linha ul { margin: 4px 0 0; padding-left: 18px; color: var(--grafite); }
+@media (max-width: 760px) { .hist-linha { grid-template-columns: 1fr; gap: 2px; } }
