@@ -22,7 +22,12 @@ function dadosTeste() {
       { id: 'j2', nome: 'Jardim de teste · onde estiveres', morada: null, plano_url: null, lat: null, lng: null },
     ],
     intervencoes: [vis('i1', 'j1', '08:30', 180), vis('i2', 'j2', '14:00', 150)],
-    excecoes: [], feriados: [], registos: [], ausencias: [], indicacoes: [], presencas: [],
+    excecoes: [], feriados: [], registos: [], ausencias: [], presencas: [],
+    indicacoes: [
+      { id: 'n1', jardim_id: 'j1', tipo: 'ate_feita', a_partir_de: hoje, ate: null, estado: 'aberta', titulo: 'Sebe da entrada e canteiro norte', autor_nome: 'Diretor de manutenções', fotos: [],
+        texto: 'O cliente pediu a sebe ao nível do muro. Mondar à mão, sem herbicida.', tarefas: [{ id: 't1', texto: 'Baixar a sebe da entrada', feita_em: null }, { id: 't2', texto: 'Mondar o canteiro norte', feita_em: null }, { id: 't3', texto: 'Verificar os gotejadores', feita_em: null }] },
+      { id: 'n2', jardim_id: 'j1', tipo: 'recorrente', a_partir_de: hoje, ate: null, estado: 'aberta', titulo: 'Recolher a relva cortada', autor_nome: 'Diretor de manutenções', fotos: [], texto: null, tarefas: [] },
+    ],
   };
 }
 
@@ -62,6 +67,7 @@ export default function EquipaLink({ token }) {
   const [guardadoEm, setGuardadoEm] = useState(null); // plano visto sem rede
   const [filaPres, setFilaPres] = useState(() => lerJ(FILA_PRES, []));
   const [aMarcar, setAMarcar] = useState(null);
+  const [aberto, setAberto] = useState(null); // visita em curso (ecrã do jardim)
   const teste = token === 'teste';
   const [log, setLog] = useState([]); // resultados do modo de teste
 
@@ -145,12 +151,15 @@ export default function EquipaLink({ token }) {
       gravarJ(FILA_PRES, f);
       setFilaPres(f);
       setAviso('Sem rede: a ' + (tipo === 'chegada' ? 'chegada' : 'saída') + ' ficou guardada no telemóvel e é enviada quando houver ligação.');
-      if (tipo === 'saida') setForm({ visita: v, jardim_id: v.jardim_id, data: isoDia(agoraLisboa()) });
+      if (tipo === 'chegada') setAberto(v);
+      if (tipo === 'saida') setForm({ visita: v, jardim_id: v.jardim_id, data: isoDia(agoraLisboa()), marcas: lerJ(chaveMarcas(token, v), null) });
       return;
     }
     setD((x) => ({ ...x, presencas: [...(x.presencas || []), { ...local, em: data?.em || args.p_em }] }));
+    // ao chegar, abre logo o jardim com as tarefas
+    if (tipo === 'chegada') setAberto(v);
     // ao sair, abre logo o registo da visita com as horas preenchidas
-    if (tipo === 'saida') { setForm({ visita: v, jardim_id: v.jardim_id, data: isoDia(agoraLisboa()) }); return; }
+    if (tipo === 'saida') { setForm({ visita: v, jardim_id: v.jardim_id, data: isoDia(agoraLisboa()), marcas: lerJ(chaveMarcas(token, v), null) }); return; }
     setAviso((tipo === 'chegada' ? 'Chegada' : 'Saída') + ' marcada às ' + quarto(lisboa(data?.em || args.p_em)) + (c ? '' : ' (sem localização: o telemóvel não deu a posição)') + '.');
   }
 
@@ -175,6 +184,13 @@ export default function EquipaLink({ token }) {
 
   const dias = Array.from({ length: 10 }, (_, i) => somaDias(hoje, i - 6)).filter((x) => diaSemana(x) < 5 || isoDia(x) === dia);
   const podeRegistar = dia <= isoDia(hoje);
+
+  if (aberto && !form) {
+    const v = aberto;
+    const ps = presDe(v.jardim_id, isoDia(hoje));
+    return <JardimEmCurso d={d} v={v} j={jardim[v.jardim_id]} pessoa={pessoa} token={token} ch={ps.find((p) => p.tipo === 'chegada')} aMarcar={aMarcar}
+      voltar={() => setAberto(null)} sair={() => { setAberto(null); marcar(v, 'saida'); }} />;
+  }
 
   if (form) {
     return <Registar d={d} form={form} jardim={jardim} pessoa={pessoa} token={token} pres={presDe(form.jardim_id, form.data)} presDe={presDe} teste={teste}
@@ -240,6 +256,7 @@ export default function EquipaLink({ token }) {
                 const dist = (p) => (p.distancia_m != null ? ` · a ${p.distancia_m < 1000 ? p.distancia_m + ' m' : (p.distancia_m / 1000).toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + ' km'}` : '');
                 return (
                   <div className="presenca">
+                    {ch && !sa && <button className="btn prim grande" onClick={() => setAberto(v)}>Abrir o jardim e as tarefas</button>}
                     {ch ? <span className="pres-ok">Chegada {quarto(lisboa(ch.em))}{dist(ch)}</span>
                       : <button className="btn grande" onClick={() => marcar(v, 'chegada')} disabled={!!aMarcar}>{aMarcar === v.chave + 'chegada' ? 'A marcar…' : '📍 Cheguei'}</button>}
                     {ch && (sa ? <span className="pres-ok">Saída {quarto(lisboa(sa.em))}{dist(sa)}</span>
@@ -254,7 +271,7 @@ export default function EquipaLink({ token }) {
         })}
         {foraPlano.map((r) => <article key={r.id} className="jcard feita"><h3>{jardim[r.jardim_id]?.nome}</h3><div style={{ fontWeight: 700, color: 'var(--verde-escuro)' }}>✓ Registada (fora do plano)</div></article>)}
         {podeRegistar && <button className="btn grande" onClick={() => setForm({ visita: null, jardim_id: '', data: dia })}>+ Visita fora do plano</button>}
-        {teste && <ResultadosTeste log={log} pessoa={pessoa} recomecar={() => { setLog([]); setD(dadosTeste()); setAviso(null); }} />}
+        {teste && <ResultadosTeste log={log} pessoa={pessoa} recomecar={() => { try { Object.keys(localStorage).filter((k) => k.startsWith('wgm_marcas_teste_')).forEach((k) => localStorage.removeItem(k)); } catch { /* */ } setLog([]); setD(dadosTeste()); setAviso(null); }} />}
       </div>
       {foto && <button className="foto-grande" onClick={() => setFoto(null)} aria-label="Fechar fotografia"><img src={foto} alt="Fotografia da indicação" /></button>}
     </div>
@@ -305,8 +322,9 @@ function Registar({ d, form, jardim, pessoa, token, pres, presDe, teste, aoFecha
   const [trab, setTrab] = useState([]);
   const [notas, setNotas] = useState('');
   const [outro, setOutro] = useState('');
-  const [tarefas, setTarefas] = useState([]);
-  const [cumpridas, setCumpridas] = useState([]);
+  // o que a equipa já foi marcando no ecrã do jardim
+  const [tarefas, setTarefas] = useState(() => form.marcas?.tarefas || []);
+  const [cumpridas, setCumpridas] = useState(() => form.marcas?.cumpridas || []);
   const [foto, setFoto] = useState(null);
   const [fotos, setFotos] = useState([]); // [{ caminho, momento }]
   const [aEnviarFoto, setAEnviarFoto] = useState(0);
@@ -524,5 +542,65 @@ function ResultadosTeste({ log, pessoa, recomecar }) {
       ))}</ol>
       {log.length > 0 && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="btn" onClick={copiar}>{copiado ? '✓ Copiado' : 'Copiar resultados'}</button><button className="btn" onClick={recomecar}>Recomeçar o teste</button></div>}
     </section>
+  );
+}
+
+const chaveMarcas = (token, v) => `wgm_marcas_${token}_${v.chave}`;
+
+// ecrã do jardim depois de "Cheguei": tarefas e notas, que a equipa vai marcando
+function JardimEmCurso({ d, v, j, pessoa, token, ch, aMarcar, voltar, sair }) {
+  const hojeIso = isoDia(agoraLisboa());
+  const chave = chaveMarcas(token, v);
+  const [m, setM] = useState(() => lerJ(chave, { tarefas: [], cumpridas: [] }));
+  const [foto, setFoto] = useState(null);
+  const inds = indicacoesDaVisita(d.indicacoes, v.jardim_id, hojeIso);
+  const alt = (campo, id) => {
+    const lista = m[campo].includes(id) ? m[campo].filter((x) => x !== id) : [...m[campo], id];
+    const n = { ...m, [campo]: lista };
+    setM(n);
+    gravarJ(chave, n);
+  };
+  const total = inds.reduce((s, i) => s + (i.tarefas.filter((t) => !t.feita_em).length || 1), 0);
+  const feitas = inds.reduce((s, i) => s + (i.tarefas.length ? i.tarefas.filter((t) => !t.feita_em && m.tarefas.includes(t.id)).length : m.cumpridas.includes(i.id) ? 1 : 0), 0);
+  const notasVisita = (v.notas || '').replace(/Plano de fertilização: \S+/, '').trim();
+  const fert = (v.notas || '').match(/Plano de fertilização: (\S+)/);
+  return (
+    <div className="tel">
+      <header className="tel-topo">
+        <button onClick={voltar} style={{ alignSelf: 'flex-start', background: 'none', border: 0, color: '#DCE8C0', padding: 0, minHeight: 32 }}>‹ Jardins de hoje</button>
+        <h1 style={{ fontSize: 22 }}>{j?.nome}</h1>
+        <span className="peq">No jardim{ch ? ' desde as ' + quarto(lisboa(ch.em)) : ''} · Equipa {d.equipa.nome}</span>
+      </header>
+      <div className="tel-corpo">
+        {j?.morada && <a href={'https://maps.google.com/?q=' + encodeURIComponent(j.morada)} target="_blank" rel="noreferrer">{j.morada}</a>}
+        {(j?.plano_url || fert) && (
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            {j?.plano_url && <a href={j.plano_url} target="_blank" rel="noreferrer">Plano do jardim</a>}
+            {fert && <a href={fert[1]} target="_blank" rel="noreferrer">Plano de fertilização</a>}
+          </div>
+        )}
+        {notasVisita && <div className="tel-ind"><span className="etq">Notas da visita</span><p style={{ margin: 0 }}>{notasVisita}</p></div>}
+        <h2 style={{ margin: '4px 0 0', fontSize: 20 }}>Tarefas {inds.length > 0 && <span className="mudo" style={{ fontSize: 15 }}>· {feitas} de {total} feitas</span>}</h2>
+        {!inds.length && <p className="mudo" style={{ margin: 0 }}>Não há tarefas nem notas do diretor para este jardim hoje. Faz a manutenção habitual.</p>}
+        {inds.map((i) => (
+          <div key={i.id} className="tel-ind">
+            <span className="etq">{i.tipo === 'recorrente' ? 'Em todas as visitas' : i.tipo === 'pontual' ? 'Só neste dia' : 'Até estar feita'}{i.autor_nome ? ' · ' + i.autor_nome : ''}</span>
+            <h4>{i.titulo}</h4>
+            {i.tarefas.length > 0
+              ? i.tarefas.map((t) => t.feita_em
+                ? <div key={t.id} className="tarefa-tel feita"><span className="caixa on">✓</span>{t.texto}</div>
+                : <button key={t.id} className={'tarefa-tel' + (m.tarefas.includes(t.id) ? ' on' : '')} onClick={() => alt('tarefas', t.id)} aria-pressed={m.tarefas.includes(t.id)}><span className={'caixa' + (m.tarefas.includes(t.id) ? ' on' : '')}>{m.tarefas.includes(t.id) ? '✓' : ''}</span>{t.texto}</button>)
+              : <button className={'tarefa-tel' + (m.cumpridas.includes(i.id) ? ' on' : '')} onClick={() => alt('cumpridas', i.id)} aria-pressed={m.cumpridas.includes(i.id)}><span className={'caixa' + (m.cumpridas.includes(i.id) ? ' on' : '')}>{m.cumpridas.includes(i.id) ? '✓' : ''}</span>Feito</button>}
+            {i.texto && <p><strong>Notas:</strong> {i.texto}</p>}
+            {i.fotos?.length > 0 && <div className="fotos">{i.fotos.map((c) => <button key={c} onClick={() => setFoto(urlFoto(c))} style={{ padding: 0, border: 0, background: 'none' }} aria-label="Ver fotografia"><img src={urlFoto(c)} alt="" /></button>)}</div>}
+          </div>
+        ))}
+        {inds.length > 0 && <p className="mudo" style={{ margin: 0, fontSize: 14 }}>Vai marcando o que fizeres. Fica guardado no telemóvel e passa para o registo quando carregares em “Saí e registar”.</p>}
+      </div>
+      <div className="fixo-baixo">
+        <button className="btn prim grande" onClick={sair} disabled={!!aMarcar}>{aMarcar ? 'A marcar…' : 'Saí e registar'}</button>
+      </div>
+      {foto && <button className="foto-grande" onClick={() => setFoto(null)} aria-label="Fechar fotografia"><img src={foto} alt="" /></button>}
+    </div>
   );
 }
